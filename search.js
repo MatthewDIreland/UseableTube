@@ -23,10 +23,35 @@
   const ENDPOINT = "/youtubei/v1/search?prettyPrint=false";
   const CLIENT_VERSION = "2.20261210.01.00";
 
-  // YouTube's "Upload date" filter for search.  Verified against the live API:
-  // returns uploads from the last few hours instead of multi-year-old popular
-  // videos.  (The older CAI= value is accepted but changes nothing.)
-  const SORT_NEWEST = "EgIIAg%3D%3D";
+  // YouTube's own "sort by upload date" parameter no longer works: the value
+  // commonly cited (EgIIAg) is actually the "uploaded today" FILTER, which
+  // returns almost nothing (21 results -> 2, and 0 for niche topics).  Users saw
+  // searches "fail silently" because the result set was genuinely empty.
+  //
+  // So we do not rely on it.  We fetch normal results and sort by publication
+  // date ourselves, which is reliable and always has a full result set.
+  const SORT_NEWEST = null;
+
+  /** Turn "3 weeks ago" / "Streamed 14 hours ago" into an age in days.
+   *  Unknown or unparseable values sort last. */
+  function ageInDays(text) {
+    const m = String(text || "").match(
+      /(?:Streamed\s+)?(\d+)\s+(second|minute|hour|day|week|month|year)/i,
+    );
+    if (!m) return Number.MAX_SAFE_INTEGER;
+    const n = parseInt(m[1], 10);
+    const unit = m[2].toLowerCase();
+    const mult = {
+      second: 1 / 86400,
+      minute: 1 / 1440,
+      hour: 1 / 24,
+      day: 1,
+      week: 7,
+      month: 30,
+      year: 365,
+    }[unit];
+    return n * mult;
+  }
 
   function parseResults(data) {
     const out = [];
@@ -76,7 +101,7 @@
         client: { clientName: "WEB", clientVersion: CLIENT_VERSION, hl: "en", gl: "US" },
       },
     };
-    if (sort === "newest") body.params = SORT_NEWEST;
+    // No params: see the note above SORT_NEWEST.  We order the results locally.
 
     const res = await fetch(ENDPOINT, {
       method: "POST",
@@ -85,7 +110,14 @@
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`search HTTP ${res.status}`);
-    return parseResults(await res.json());
+    const results = parseResults(await res.json());
+
+    if (sort === "newest") {
+      // Stable sort by age; unknown-age items keep their relative position at
+      // the end rather than being dropped.
+      results.sort((a, b) => ageInDays(a.published) - ageInDays(b.published));
+    }
+    return results;
   }
 
   /** The query string from the current /results?search_query=... URL. */
@@ -120,8 +152,10 @@
 
     if (error || !results.length) {
       container.innerHTML =
-        '<div class="ytt-libloading">' +
-        (error ? "search failed: " + error : "no results for that search") +
+        '<div class="ytt-searchnote">' +
+        (error
+          ? "Search failed: " + error + ". YouTube may be rate-limiting — try again in a moment."
+          : "No results came back for that search. Trying YouTube's own results below.") +
         "</div>";
       return [];
     }

@@ -237,6 +237,38 @@
     }
   }
 
+  /** Restore YouTube's own results and collapse our failed panel, so a search
+   *  that finds nothing (or errors) shows YouTube's results rather than a blank
+   *  page.  Better a list we did not curate than silence. */
+  function showYouTubeSearchResults(panel) {
+    const sel = [
+      "ytd-search #contents",
+      "ytd-two-column-search-results-renderer #primary",
+      "ytd-section-list-renderer",
+      "#primary.ytd-search",
+    ];
+    for (const s of sel) {
+      document.querySelectorAll(s).forEach((el) => {
+        el.style.removeProperty("display");
+      });
+    }
+    if (panel) {
+      // leave a small note at the top explaining the fallback
+      const note = document.createElement("div");
+      note.className = "ytt-libnote";
+      note.style.margin = "0 0 10px";
+      note.textContent =
+        "YousableTube could not fetch results (YouTube may be rate-limiting). " +
+        "Showing YouTube's own results instead — press rebuild or reload to retry.";
+      panel.innerHTML = "";
+      panel.appendChild(note);
+      // move the note above YouTube's results, then hide the rest of the panel
+      const parent = panel.parentElement;
+      if (parent) parent.insertBefore(note, panel);
+      panel.style.display = "none";
+    }
+  }
+
   /** The library: everything YouTube's sidebar used to hold, on our own page.
    *  Watch Later (ours), Subscriptions and Account, so those stay reachable
    *  without restoring YouTube's feed. */
@@ -579,13 +611,21 @@
     visible = [];
 
     // The grid is a 5-column grid, full width, nothing inside it can narrow it.
+    // It is a NORMAL FLOW block inside #ytt-root.  It used to be
+    // position:absolute + left:12px + right:12px with width:auto, which made an
+    // absolutely positioned box SHRINK TO FIT: with `right` resolving against
+    // the containing block instead of the viewport, the whole grid collapsed to
+    // 544px and every card was squeezed into that strip.  Normal flow means the
+    // width comes from #ytt-root's content box, which is already the full
+    // viewport minus its 16px padding.
     grid.style.setProperty("display", "grid", "important");
-    grid.style.setProperty("position", "absolute", "important");
-    grid.style.setProperty("left", "12px", "important");
-    grid.style.setProperty("right", "12px", "important");
-    grid.style.setProperty("width", "auto", "important");
+    grid.style.setProperty("position", "static", "important");
+    grid.style.removeProperty("left");
+    grid.style.removeProperty("right");
+    grid.style.setProperty("width", "100%", "important");
     grid.style.setProperty("max-width", "none", "important");
     grid.style.setProperty("min-width", "0", "important");
+    grid.style.setProperty("box-sizing", "border-box", "important");
     grid.style.setProperty("grid-template-columns", "repeat(5, minmax(0, 1fr))", "important");
     grid.style.setProperty("gap", "14px", "important");
     grid.style.setProperty("align-items", "start", "important");
@@ -608,7 +648,11 @@
       col.style.setProperty("display", "flex", "important");
       col.style.setProperty("flex-direction", "column", "important");
       col.style.setProperty("min-width", "0", "important");
-      col.style.setProperty("width", "100%", "important");
+      /* Fill the grid track, don't just shrink to content — `stretch` is the
+       * default alignment, but the explicit width keeps a long unbreakable title
+       * from pushing the track wider than 1fr. */
+      col.style.setProperty("width", "auto", "important");
+      col.style.setProperty("justify-self", "stretch", "important");
 
       const head = document.createElement("div");
       head.className = "ytt-colhead";
@@ -1358,13 +1402,30 @@
         const panel = document.getElementById("ytt-librarypanel");
         if (panel) {
           panel.style.display = "block";
-          window.__yttSearch.render(panel, q);
+          document.documentElement.classList.add("ytt-active");
+
+          // Show our panel ABOVE YouTube's results while we fetch, but do not
+          // hide YouTube's results until we actually have something to show.
+          // Previously the results were hidden first, so a failed or slow search
+          // left an empty page with no explanation - it looked like search had
+          // silently died.
+          window.__yttSearch
+            .render(panel, q)
+            .then((results) => {
+              if (results && results.length) {
+                hideYouTubeSearchResults();
+              } else {
+                // fall back to YouTube's own results rather than a blank page
+                showYouTubeSearchResults(panel);
+              }
+            })
+            .catch(() => {
+              showYouTubeSearchResults(panel);
+            });
+
+          if (window.__yttSuggestions) window.__yttSuggestions.watch();
+          return;
         }
-        document.documentElement.classList.add("ytt-active");
-        // hide YouTube's own results, keep the masthead and search box
-        hideYouTubeSearchResults();
-        if (window.__yttSuggestions) window.__yttSuggestions.watch();
-        return;
       }
     }
 

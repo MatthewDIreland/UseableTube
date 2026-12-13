@@ -477,8 +477,15 @@ html.ytt-flush ytd-feed-filter-chip-bar-renderer {
 
 /* ---------- grid ---------- */
 
+/* The grid is a normal-flow block inside #ytt-root, so its width is the root's
+ * content box.  It must never become an absolutely positioned shrink-to-fit box
+ * (see renderRows in content.js for the bug that caused). */
 #ytt-grid {
   display: grid;
+  position: static;
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
   grid-template-columns: repeat(var(--ytt-cols), minmax(0, 1fr));
   gap: var(--ytt-gap);
   align-items: start;
