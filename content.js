@@ -619,6 +619,10 @@
     });
   }
 
+  /** Per-column pool of every card the column was built from, including ones
+   *  not currently on screen.  Used to refill a slot when a card is removed. */
+  const columnPools = {};
+
   function renderRows(rows, wlPicks) {
     // wlPicks: map of columnId -> Watch Later card to promote into position 3
     wlPicks = wlPicks || {};
@@ -730,6 +734,11 @@
         }
         body.appendChild(card);
       }
+
+      // Remember this column's full card list, so a removed card can be
+      // replaced by the next one from the same column rather than leaving a gap
+      // or rebuilding the page.
+      columnPools[col.dataset.row] = list.map((c) => ({ ...c, _words: undefined }));
 
       // per-column "load more"
       if (row.cards.length) {
@@ -1086,13 +1095,53 @@
 
   function removeCards(ids) {
     const set = new Set(ids);
-    visible = visible.filter((c) => !set.has(c.id));
+
+    // Remember where each removed card sat, so a replacement can go in the same
+    // spot instead of the column silently shrinking.
+    const slots = [];
     ids.forEach((id) => {
       const el = grid.querySelector(`.ytt-card[data-id="${CSS.escape(id)}"]`);
-      el?.remove();
+      if (!el) return;
+      const body = el.parentElement;
+      const index = [...body.children].indexOf(el);
+      slots.push({ body, index, colId: body.parentElement?.dataset?.row || "" });
+      el.remove();
     });
+
+    visible = visible.filter((c) => !set.has(c.id));
     rendered = grid.querySelectorAll(".ytt-card").length;
     statusText();
+
+    // Fill each emptied slot with the next unused card for that column.
+    for (const slot of slots) {
+      fillSlot(slot);
+    }
+  }
+
+  /** Put the next unseen card from the same column into a freed slot.
+   *
+   *  Removing a video used to leave a gap, and refilling meant rebuilding the
+   *  whole page.  Now the column draws from cards it already fetched but is not
+   *  currently showing, so the page keeps its shape and nothing re-fetches. */
+  function fillSlot(slot) {
+    if (!slot.body || !slot.colId) return;
+
+    const pool = columnPools[slot.colId] || [];
+    const onPage = new Set([...grid.querySelectorAll(".ytt-card")].map((el) => el.dataset.id));
+
+    const next = pool.find((c) => !onPage.has(c.id) && !state.hiddenVideos[c.id]);
+    if (!next) return; // nothing spare: the column is simply one shorter
+
+    const clean = { ...next };
+    delete clean._words;
+    delete clean._promoted;
+
+    const card = cardEl(clean);
+    const ref = slot.body.children[Math.min(slot.index, slot.body.children.length)];
+    if (ref) slot.body.insertBefore(card, ref);
+    else slot.body.appendChild(card);
+
+    rendered = grid.querySelectorAll(".ytt-card").length;
   }
 
   /** Mouse handling for the grid: right-click removes, Shift+left-drag sweeps,
@@ -1400,12 +1449,25 @@
     // showed the old YouTube page even though our grid still existed.
     forceHomeVisible();
 
-    if (grid && grid.querySelectorAll(".ytt-card").length > 0) {
+    // Only rebuild when our feed is genuinely absent or empty.
+    //
+    // YouTube fires yt-navigate-finish for internal events, not just real page
+    // navigation, so remount() can be called while the feed is healthy.  A
+    // rebuild there throws away the whole page - including the user's scroll
+    // position and any card they just removed - and re-fetches every column.
+    const rendered = grid ? grid.querySelectorAll(".ytt-card").length : 0;
+    if (rendered > 0) {
       scrubShorts();
       scrubSubscriptions();
       return;
     }
     await mountHomeFeed();
+  }
+
+  /** True when the grid currently holds at least one card.  Used to decide
+   *  whether a remount is actually needed. */
+  function feedIsMounted() {
+    return !!(grid && grid.querySelectorAll(".ytt-card").length > 0);
   }
 
   /** Make sure YouTube's home feed is hidden and ours is showing.  Idempotent,
@@ -1593,6 +1655,13 @@
 
     const remount = async () => {
       if (remounting || !mounted) return;
+      // Do not rebuild a feed that is already on screen.  yt-navigate-finish
+      // fires for internal YouTube events too, and rebuilding on those made the
+      // entire page change whenever a single video was removed.
+      if (location.pathname === "/" && feedIsMounted()) {
+        forceHomeVisible();
+        return;
+      }
       remounting = true;
       try {
         await remountIfHome();
