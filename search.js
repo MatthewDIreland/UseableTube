@@ -223,7 +223,51 @@
     }
 
     const channels = results.filter((r) => r.kind === "channel");
-    const videos = results.filter((r) => r.kind !== "channel");
+    /** Keep only videos whose title contains the search words.
+     *
+     *  YouTube treats a query that matches a channel name as a channel lookup
+     *  and floods results with that channel's recent uploads, whose titles are
+     *  topically related but do not repeat the query.  "longevity science news"
+     *  returned 13 of 18 results from one channel, mostly titled things like
+     *  "Arthritis Cure BREAKTHROUGH".
+     *
+     *  A title must contain at least ONE substantial query word.  That is
+     *  deliberately lenient: requiring all of them would remove good results
+     *  that phrase things differently, whereas requiring one removes the
+     *  off-topic flood.  Very short/stop words are ignored. */
+    const STOP = new Set(
+      ("a an the and or of to in on for with from by at as is are was were be been " +
+        "this that these those it its i you he she they my your his her our " +
+        "what why how when where who which do does did not no yes all any some more " +
+        "most can could would should will shall may might must just very really only " +
+        "also than then there here if so because about into over under out up down " +
+        "off again once vs versus ft feat official video videos new news").split(/\s+/),
+    );
+
+    function queryWords(q) {
+      return String(q || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length > 2 && !STOP.has(w));
+    }
+
+    const words = queryWords(query);
+    const titleMatches = (title) => {
+      if (!words.length) return true; // nothing to match on: keep everything
+      const t = String(title || "").toLowerCase();
+      return words.some((w) => t.includes(w));
+    };
+
+    const allVideos = results.filter((r) => r.kind !== "channel");
+    let videos = allVideos.filter((r) => titleMatches(r.title));
+
+    // If that was too aggressive and left almost nothing, fall back to the
+    // unfiltered set rather than showing an empty videos row.
+    const filteredOut = allVideos.length - videos.length;
+    if (videos.length < 3 && filteredOut > 0) {
+      videos = allVideos;
+    }
 
     const wrap = document.createElement("div");
     wrap.className = "ytt-searchresults";
@@ -294,9 +338,16 @@
 
     const vHead = document.createElement("div");
     vHead.className = "ytt-searchhead";
+    // Say plainly when results were filtered, so missing items do not look like
+    // a fault.  Also flag when the filter was too strict and everything is shown.
+    const noteText =
+      filteredOut > 0 && videos === allVideos
+        ? `${videos.length} · newest first · showing all (few title matches)`
+        : filteredOut > 0
+          ? `${videos.length} · newest first · ${filteredOut} hidden, no match in title`
+          : `${videos.length} · newest first`;
     vHead.innerHTML =
-      `<span>Videos</span>` +
-      `<span class="ytt-searchenote">${videos.length} · newest first</span>`;
+      `<span>Videos</span>` + `<span class="ytt-searchenote">${noteText}</span>`;
     vSection.appendChild(vHead);
 
     const vGrid = document.createElement("div");
