@@ -354,17 +354,20 @@ html.ytt-flush ytd-feed-filter-chip-bar-renderer {
 
 .ytt-searchresults { width: 100%; }
 
+.ytt-searchsection { margin-bottom: 26px; }
+
 .ytt-searchhead {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #999;
-  border-bottom: 1px solid #2a2a2a;
-  padding-bottom: 8px;
-  margin-bottom: 12px;
+  letter-spacing: 0.09em;
+  color: #d0d0d0;
+  border-bottom: 2px solid #3a3a3a;
+  padding-bottom: 7px;
+  margin-bottom: 14px;
 }
 
 .ytt-searchenote {
@@ -372,16 +375,82 @@ html.ytt-flush ytd-feed-filter-chip-bar-renderer {
   text-transform: none;
   letter-spacing: 0;
   font-size: 11px;
+  font-weight: 400;
 }
 
+/* Channels: a row of round-avatar cards */
+.ytt-channelgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.ytt-channelcard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #191919;
+  border: 1px solid #262626;
+  border-radius: 8px;
+  padding: 10px 12px;
+  text-decoration: none !important;
+  color: inherit !important;
+  min-width: 0;
+}
+.ytt-channelcard:hover { background: #212121; border-color: #3a3a3a; }
+
+.ytt-channelcard img {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: 0 0 auto;
+  background: #222;
+}
+
+.ytt-channelmeta { min-width: 0; flex: 1; }
+.ytt-channelname {
+  color: #eee;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ytt-channelsub { color: #777; font-size: 11px; margin-top: 2px; }
+.ytt-channeldesc {
+  color: #666;
+  font-size: 11px;
+  margin-top: 3px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Videos: larger cards, fewer per row */
 .ytt-searchlist {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
   align-items: start;
 }
 
 .ytt-searchcard { margin: 0; }
+
+.ytt-searchcard .ytt-title { font-size: 13px; -webkit-line-clamp: 2; }
+.ytt-searchcard .ytt-sub { font-size: 11.5px; }
+.ytt-searchcard .ytt-meta { padding: 7px 8px 9px; }
+
+.ytt-searchnote {
+  padding: 14px;
+  color: #e0cfa0;
+  background: #22201a;
+  border: 1px solid #4a4020;
+  border-radius: 6px;
+  font-size: 12px;
+}
 
 /* ---------- watch later ---------- */
 

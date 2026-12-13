@@ -1384,6 +1384,10 @@
     if (location.pathname !== "/") return;
     if (!window.__yttSnap || !window.__yttRandom) return;
 
+    // Arriving at the home page must put the search panel away first, otherwise
+    // it stays fixed over the whole viewport and covers the feed underneath.
+    hideSearchPanel();
+
     // A bfcache restore can hand us a DOM where our root is gone or empty.
     if (!document.getElementById("ytt-root")) {
       buildShell();
@@ -1400,6 +1404,16 @@
       return;
     }
     await mountHomeFeed();
+  }
+
+  /** Ensure the search panel is put away.  It is position:fixed over the whole
+   *  viewport, so leaving it visible covers whatever page is underneath - which
+   *  is why Back to the home page looked like it had not worked. */
+  function hideSearchPanel() {
+    const panel = document.getElementById("ytt-searchpanel");
+    if (panel) panel.style.setProperty("display", "none", "important");
+    // Also restore YouTube's own results if we had hidden them.
+    showYouTubeSearchResultsQuiet();
   }
 
   /** Render our search results for the current /results query.
@@ -1538,6 +1552,8 @@
       // empty.  Skip the very first pageshow (initial load) - boot already ran.
       if (ev.persisted) {
         mounted = false;
+        // A restored page may still have the fixed search panel over it.
+        if (location.pathname !== "/results") hideSearchPanel();
         remount();
       }
     });
@@ -1561,6 +1577,10 @@
         // a different search_query on the same page counts as a navigation
         lastSearchQuery = ""; // force a re-render for the new query
         renderSearchPage();
+      } else {
+        // /watch, /@channel, anything else: the search panel must not stay over
+        // the page, or the page appears not to have changed at all.
+        hideSearchPanel();
       }
     }, 400);
 

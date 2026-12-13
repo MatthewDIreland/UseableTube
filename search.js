@@ -72,6 +72,7 @@
           vr.shortViewCountText?.simpleText || vr.viewCountText?.simpleText || "";
         out.push({
           id: vr.videoId,
+          kind: "video",
           title: (vr.title?.runs || [{}])[0].text || vr.title?.simpleText || "",
           chanName: byline.text || "",
           chanId: (
@@ -87,7 +88,38 @@
           isShort: false,
         });
       }
-      for (const k in node) if (k !== "videoRenderer") visit(node[k]);
+
+      // ---- channels come back in the same response and were being discarded ----
+      const cr = node.channelRenderer;
+      if (cr && cr.channelId && !seen.has("ch:" + cr.channelId)) {
+        seen.add("ch:" + cr.channelId);
+        const avatars = cr.thumbnail?.thumbnails || [];
+        const avatar = avatars.length ? avatars[avatars.length - 1].url : "";
+        let subs = "";
+        if (cr.videoCountText?.simpleText) subs = cr.videoCountText.simpleText;
+        if (cr.subscriberCountText?.simpleText) subs = cr.subscriberCountText.simpleText;
+        out.push({
+          id: "ch:" + cr.channelId,
+          kind: "channel",
+          channelId: cr.channelId,
+          title: cr.title?.simpleText || (cr.title?.runs || [{}])[0].text || "",
+          handle: cr.navigationEndpoint?.browseEndpoint?.canonicalBaseUrl || "",
+          metaText: subs,
+          desc: (cr.descriptionSnippet?.runs || [{}])[0].text || "",
+          thumb: avatar,
+          dur: "",
+          published: "",
+          views: 0,
+          chanName: "",
+          chanId: cr.channelId,
+          isShort: false,
+        });
+      }
+
+      for (const k in node) {
+        if (k === "videoRenderer" || k === "channelRenderer") continue;
+        visit(node[k]);
+      }
     }
     visit(data);
     return out;
@@ -155,27 +187,68 @@
         '<div class="ytt-searchnote">' +
         (error
           ? "Search failed: " + error + ". YouTube may be rate-limiting — try again in a moment."
-          : "No results came back for that search. Trying YouTube's own results below.") +
+          : "No results came back for that search.") +
         "</div>";
       return [];
     }
 
-    // one card per result: tap left to play, middle-click to save
+    const channels = results.filter((r) => r.kind === "channel");
+    const videos = results.filter((r) => r.kind !== "channel");
+
     const wrap = document.createElement("div");
     wrap.className = "ytt-searchresults";
+
+    // ---------- channels: their own section, above the videos ----------
+    if (channels.length) {
+      const section = document.createElement("section");
+      section.className = "ytt-searchsection";
+
+      const h = document.createElement("div");
+      h.className = "ytt-searchhead";
+      h.innerHTML =
+        `<span>Channels</span>` +
+        `<span class="ytt-searchenote">${channels.length}</span>`;
+      section.appendChild(h);
+
+      const grid = document.createElement("div");
+      grid.className = "ytt-channelgrid";
+
+      for (const ch of channels.slice(0, 12)) {
+        const el = document.createElement("a");
+        el.className = "ytt-channelcard";
+        el.href = `/channel/${ch.channelId}`;
+        el.innerHTML = `
+          <img loading="lazy" src="${ch.thumb}" alt="">
+          <div class="ytt-channelmeta">
+            <div class="ytt-channelname"></div>
+            <div class="ytt-channelsub"></div>
+            <div class="ytt-channeldesc"></div>
+          </div>`;
+        el.querySelector(".ytt-channelname").textContent = ch.title;
+        el.querySelector(".ytt-channelsub").textContent = ch.metaText || "";
+        el.querySelector(".ytt-channeldesc").textContent = (ch.desc || "").slice(0, 120);
+        grid.appendChild(el);
+      }
+      section.appendChild(grid);
+      wrap.appendChild(section);
+    }
+
+    // ---------- videos: bigger cards, newer-first ----------
+    const section = document.createElement("section");
+    section.className = "ytt-searchsection";
 
     const head = document.createElement("div");
     head.className = "ytt-searchhead";
     head.innerHTML =
-      `<span>${results.length} results</span>` +
-      `<span class="ytt-searchenote">newest first</span>`;
-    wrap.appendChild(head);
+      `<span>Videos</span>` +
+      `<span class="ytt-searchenote">${videos.length} · newest first</span>`;
+    section.appendChild(head);
 
     const list = document.createElement("div");
     list.className = "ytt-searchlist";
-    wrap.appendChild(list);
+    section.appendChild(list);
 
-    for (const r of results) {
+    for (const r of videos) {
       const el = document.createElement("a");
       el.className = "ytt-card ytt-searchcard";
       el.href = `/watch?v=${r.id}`;
@@ -193,6 +266,7 @@
         [r.chanName, r.published].filter(Boolean).join(" · ");
       if (r.dur) el.querySelector(".ytt-dur").textContent = r.dur;
 
+      // middle-click saves, same as the home feed
       el.addEventListener("auxclick", (e) => {
         if (e.button !== 1) return;
         e.preventDefault();
@@ -206,8 +280,9 @@
       list.appendChild(el);
     }
 
+    wrap.appendChild(section);
     container.innerHTML = "";
     container.appendChild(wrap);
-    return results;
+    return videos;
   }
 })();
