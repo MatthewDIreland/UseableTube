@@ -208,7 +208,6 @@
       layoutMode = (layoutMode + 1) % LAYOUT_MODES.length;
       applyLayoutMode();
     };
-    root.querySelector("#ytt-reload")?.addEventListener("click", () => location.reload());
     root.querySelector("#ytt-refresh").onclick = async () => {
       if (!confirm("Rebuild the snapshot now? This spends quota and replaces today's cache.")) return;
       await new Promise((r) => chrome.storage.local.remove(["ytt_snapshot_v1"], r));
