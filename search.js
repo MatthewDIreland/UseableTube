@@ -163,17 +163,47 @@
     }
   }
 
+  /** Channel-only search.
+   *
+   *  A separate function because "find me the channel called X" is a different
+   *  question from "find videos about X".  Returns only channel results, most
+   *  likely match first. */
+  async function searchChannels(query) {
+    const results = await search(query, null);
+    const norm = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .replace(/^@/, "")
+        .replace(/[^a-z0-9]+/g, "")
+        .replace(/(official|channel|tv|hq|hd|music|vevo)$/g, "");
+    const wanted = norm(query);
+    const score = (ch) => {
+      const n = norm(ch.title);
+      if (!n) return 0;
+      if (n === wanted) return 3;
+      if (wanted.includes(n) || n.includes(wanted)) return 2;
+      return 1;
+    };
+    return results
+      .filter((r) => r.kind === "channel")
+      .sort((a, b) => score(b) - score(a));
+  }
+
   window.__yttSearch = {
     search,
+    searchChannels,
     parseResults,
     currentQuery,
     SORT_NEWEST,
+    ageInDays,
     render,
   };
 
-  /** Render our own results page into a container element. */
+  /** Render the search page: channels row and videos row, both always shown,
+   *  each with its own "load more". */
   async function render(container, query, opts = {}) {
     container.innerHTML = '<div class="ytt-libloading">searching…</div>';
+
     let results = [];
     let error = "";
     try {
@@ -198,57 +228,82 @@
     const wrap = document.createElement("div");
     wrap.className = "ytt-searchresults";
 
-    // ---------- channels: their own section, above the videos ----------
-    if (channels.length) {
-      const section = document.createElement("section");
-      section.className = "ytt-searchsection";
+    // ---------------- channels ----------------
+    const chSection = document.createElement("section");
+    chSection.className = "ytt-searchsection";
 
-      const h = document.createElement("div");
-      h.className = "ytt-searchhead";
-      h.innerHTML =
-        `<span>Channels</span>` +
-        `<span class="ytt-searchenote">${channels.length}</span>`;
-      section.appendChild(h);
+    const chHead = document.createElement("div");
+    chHead.className = "ytt-searchhead";
+    chHead.innerHTML =
+      `<span>Channels</span>` +
+      `<span class="ytt-searchenote" data-count="${channels.length}">${channels.length}</span>`;
+    chSection.appendChild(chHead);
 
-      const grid = document.createElement("div");
-      grid.className = "ytt-channelgrid";
+    const chGrid = document.createElement("div");
+    chGrid.className = "ytt-channelgrid";
+    chSection.appendChild(chGrid);
 
-      for (const ch of channels.slice(0, 12)) {
-        const el = document.createElement("a");
-        el.className = "ytt-channelcard";
-        el.href = `/channel/${ch.channelId}`;
-        el.innerHTML = `
-          <img loading="lazy" src="${ch.thumb}" alt="">
-          <div class="ytt-channelmeta">
-            <div class="ytt-channelname"></div>
-            <div class="ytt-channelsub"></div>
-            <div class="ytt-channeldesc"></div>
-          </div>`;
-        el.querySelector(".ytt-channelname").textContent = ch.title;
-        el.querySelector(".ytt-channelsub").textContent = ch.metaText || "";
-        el.querySelector(".ytt-channeldesc").textContent = (ch.desc || "").slice(0, 120);
-        grid.appendChild(el);
-      }
-      section.appendChild(grid);
-      wrap.appendChild(section);
+    if (!channels.length) {
+      const note = document.createElement("div");
+      note.className = "ytt-searchnote";
+      note.textContent = "No channels matched — only videos.";
+      note.style.display = "none"; // hide an empty row rather than shout about it
+      chSection.appendChild(note);
     }
 
-    // ---------- videos: bigger cards, newer-first ----------
-    const section = document.createElement("section");
-    section.className = "ytt-searchsection";
+    const channelCard = (ch, i) => {
+      const el = document.createElement("a");
+      el.className = "ytt-channelcard";
+      el.href = `/channel/${ch.channelId}`;
+      el.style.setProperty("--idx", String(i));
+      el.innerHTML = `
+        <img loading="lazy" src="${ch.thumb}" alt="">
+        <div class="ytt-channelmeta">
+          <div class="ytt-channelname"></div>
+          <div class="ytt-channelsub"></div>
+          <div class="ytt-channeldesc"></div>
+        </div>`;
+      el.querySelector(".ytt-channelname").textContent = ch.title;
+      el.querySelector(".ytt-channelsub").textContent = ch.metaText || "";
+      el.querySelector(".ytt-channeldesc").textContent = (ch.desc || "").slice(0, 120);
+      return el;
+    };
 
-    const head = document.createElement("div");
-    head.className = "ytt-searchhead";
-    head.innerHTML =
+    const CH_PAGE = 8;
+    let chShown = 0;
+    const addChannels = (n) => {
+      for (let i = 0; i < n && chShown < channels.length; i++, chShown++) {
+        chGrid.appendChild(channelCard(channels[chShown], chShown));
+      }
+      const note = chSection.querySelector(".ytt-searchnote");
+      if (note) note.style.display = chShown ? "none" : "block";
+    };
+    addChannels(CH_PAGE);
+
+    const chMore = document.createElement("button");
+    chMore.className = "ytt-loadmore";
+    chMore.textContent = "load more channels";
+    chMore.onclick = () => addChannels(CH_PAGE);
+    if (channels.length > CH_PAGE) chSection.appendChild(chMore);
+
+    wrap.appendChild(chSection);
+
+    // ---------------- videos ----------------
+    const vSection = document.createElement("section");
+    vSection.className = "ytt-searchsection";
+
+    const vHead = document.createElement("div");
+    vHead.className = "ytt-searchhead";
+    vHead.innerHTML =
       `<span>Videos</span>` +
       `<span class="ytt-searchenote">${videos.length} · newest first</span>`;
-    section.appendChild(head);
+    vSection.appendChild(vHead);
 
-    const list = document.createElement("div");
-    list.className = "ytt-searchlist";
-    section.appendChild(list);
+    const vGrid = document.createElement("div");
+    vGrid.className = "ytt-searchlist";
+    vSection.appendChild(vGrid);
 
-    for (const r of videos) {
+    const videoCard = (r) => {
       const el = document.createElement("a");
       el.className = "ytt-card ytt-searchcard";
       el.href = `/watch?v=${r.id}`;
@@ -265,8 +320,6 @@
       el.querySelector(".ytt-sub").textContent =
         [r.chanName, r.published].filter(Boolean).join(" · ");
       if (r.dur) el.querySelector(".ytt-dur").textContent = r.dur;
-
-      // middle-click saves, same as the home feed
       el.addEventListener("auxclick", (e) => {
         if (e.button !== 1) return;
         e.preventDefault();
@@ -276,11 +329,26 @@
           });
         }
       });
+      return el;
+    };
 
-      list.appendChild(el);
-    }
+    const V_PAGE = 12;
+    let vShown = 0;
+    const addVideos = (n) => {
+      for (let i = 0; i < n && vShown < videos.length; i++, vShown++) {
+        vGrid.appendChild(videoCard(videos[vShown]));
+      }
+    };
+    addVideos(V_PAGE);
 
-    wrap.appendChild(section);
+    const vMore = document.createElement("button");
+    vMore.className = "ytt-loadmore";
+    vMore.textContent = "load more videos";
+    vMore.onclick = () => addVideos(V_PAGE);
+    if (videos.length > V_PAGE) vSection.appendChild(vMore);
+
+    wrap.appendChild(vSection);
+
     container.innerHTML = "";
     container.appendChild(wrap);
     return videos;

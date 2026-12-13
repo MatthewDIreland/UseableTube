@@ -439,6 +439,21 @@ html.ytt-flush ytd-feed-filter-chip-bar-renderer {
 
 .ytt-searchcard { margin: 0; }
 
+/* load more, used under both the channels row and the videos row */
+.ytt-loadmore {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px;
+  background: #1d1d1d;
+  border: 1px dashed #3a3a3a;
+  color: #999;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ytt-loadmore:hover { background: #262626; color: #ddd; border-color: #555; }
+
 .ytt-searchcard .ytt-title { font-size: 13px; -webkit-line-clamp: 2; }
 .ytt-searchcard .ytt-sub { font-size: 11.5px; }
 .ytt-searchcard .ytt-meta { padding: 7px 8px 9px; }
