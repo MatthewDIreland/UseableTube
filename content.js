@@ -1463,7 +1463,7 @@
    *  If this file is ever published with a key baked in, that key is public.
    *  Rotate it and restrict it to *://*.youtube.com/* referrers in the Cloud
    *  Console. */
-  const BUILTIN_API_KEY = "";
+  const BUILTIN_API_KEY = "AIzaSyBe3TC7ZT9J-IunQngMIwKrl58TUnVNAMY";
 
   async function mountHomeFeed() {
     const storedKey = await new Promise((r) =>

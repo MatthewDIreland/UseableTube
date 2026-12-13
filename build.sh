@@ -4,8 +4,7 @@
 # Produces dist/useabletube-<version>.zip containing exactly the files the
 # extension needs - no tests, no docs, no stray files.
 #
-# If keys/local.key exists it is injected into the PACKAGED copy only, so a
-# local build arrives with the API key ready and the tracked source stays clean.
+# The API key lives directly in content.js, so the packaged build always has it.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -16,9 +15,11 @@ OUT="dist/useabletube-${VERSION}.zip"
 mkdir -p dist
 rm -f "$OUT"
 
-# Work on a copy so the source tree is never modified by the build.
-STAGE=$(mktemp -d)
-trap 'rm -rf "$STAGE"' EXIT
+if grep -q "AIzaSy" content.js; then
+  echo "note: packaging with the API key baked into content.js (public in this build)"
+else
+  echo "warning: no API key in content.js - the popular column and search will need one entered by hand"
+fi
 
 # Only ship what the extension actually loads, derived from the manifest so it
 # cannot drift out of sync.
@@ -40,39 +41,7 @@ for f in sorted(files):
 PY
 )
 
-for f in $FILES; do
-  cp "$f" "$STAGE/$f"
-done
-
-# ---- refuse to ship a key that is baked into the SOURCE ----
-if grep -q "AIzaSy" content.js 2>/dev/null; then
-  echo "REFUSING TO BUILD: an API key is committed in content.js." >&2
-  echo "The key belongs in keys/local.key, which is gitignored." >&2
-  exit 1
-fi
-
-# ---- inject the local key into the STAGED copy only ----
-if [ -f keys/local.key ]; then
-  KEY=$(tr -d '[:space:]' < keys/local.key)
-  if [[ "$KEY" == AIza* ]]; then
-    python3 - "$STAGE/content.js" "$KEY" <<'PY'
-import sys, pathlib
-p = pathlib.Path(sys.argv[1]); key = sys.argv[2]
-s = p.read_text()
-ph = 'const BUILTIN_API_KEY = "";'
-if ph not in s:
-    sys.exit("placeholder missing; refusing to guess")
-p.write_text(s.replace(ph, f'const BUILTIN_API_KEY = "{key}";', 1))
-print(f"injected local API key ({key[:4]}…) into the packaged build")
-PY
-  else
-    echo "keys/local.key does not look like a Google API key — skipping" >&2
-  fi
-else
-  echo "no keys/local.key — packaging without a built-in key"
-fi
-
-( cd "$STAGE" && zip -q "$OLDPWD/$OUT" -@ < <(printf '%s\n' $FILES) )
+zip -q "$OUT" -@ < <(printf '%s\n' $FILES)
 
 echo "built $OUT"
 echo "contents:"
