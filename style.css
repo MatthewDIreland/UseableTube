@@ -2,8 +2,6 @@
 
 :root {
   --ytt-gap: 8px;
-  --ytt-cols: 5;
-  --ytt-card-w: 150px;
 }
 
 /* ---------- page shell ---------- */
@@ -81,16 +79,6 @@ html.ytt-active ytd-masthead {
   left: 0;
   right: 0;
   z-index: 2000;
-}
-
-/* "flush" layout mode: hide YouTube's chrome entirely and take the full screen */
-html.ytt-flush ytd-masthead,
-html.ytt-flush #guide,
-html.ytt-flush ytd-guide-renderer,
-html.ytt-flush ytd-mini-guide-renderer,
-html.ytt-flush #chips-wrapper,
-html.ytt-flush ytd-feed-filter-chip-bar-renderer {
-  display: none !important;
 }
 
 #ytt-root {
@@ -255,20 +243,6 @@ html.ytt-flush ytd-feed-filter-chip-bar-renderer {
   font-size: 10px;
   color: #666;
 }
-
-.ytt-rowmore {
-  background: #1d1d1d;
-  border: 1px dashed #3a3a3a;
-  color: #999;
-  border-radius: 6px;
-  padding: 10px;
-  font-size: 11px;
-  cursor: pointer;
-  align-self: stretch;
-  min-height: 80px;
-}
-.ytt-rowmore:hover { background: #262626; color: #ddd; border-color: #555; }
-.ytt-rowmore:disabled { opacity: .5; cursor: default; }
 
 /* ---------- library panel ---------- */
 
@@ -456,6 +430,9 @@ html.ytt-flush ytd-feed-filter-chip-bar-renderer {
   cursor: pointer;
 }
 .ytt-loadmore:hover { background: #262626; color: #ddd; border-color: #555; }
+.ytt-loadmore:disabled { opacity: .5; cursor: default; }
+/* inside a feed column it sits at the bottom of a stack of cards */
+.ytt-colbody > .ytt-loadmore { min-height: 64px; }
 
 .ytt-searchcard .ytt-title { font-size: 13px; -webkit-line-clamp: 2; }
 .ytt-searchcard .ytt-sub { font-size: 11.5px; }
@@ -573,7 +550,7 @@ html.ytt-flush ytd-feed-filter-chip-bar-renderer {
   width: 100%;
   max-width: none;
   box-sizing: border-box;
-  grid-template-columns: repeat(var(--ytt-cols), minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--ytt-gap);
   align-items: start;
 }

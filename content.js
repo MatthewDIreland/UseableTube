@@ -182,15 +182,12 @@
     root.id = "ytt-root";
     root.innerHTML = `
       <div id="ytt-bar">
-        <strong>YT TRIAGE</strong>
+        <strong>YOUSABLETUBE</strong>
         <span id="ytt-stamp"></span>
         <span id="ytt-status"></span>
         <span class="ytt-spacer"></span>
-        <button id="ytt-refresh">rebuild now</button>
+        <button id="ytt-refresh">rebuild</button>
         <button id="ytt-library">library</button>
-        <button id="ytt-layout">layout: auto</button>
-        <button id="ytt-cols-less">&minus; cols</button>
-        <button id="ytt-cols-more">+ cols</button>
         <button id="ytt-help">help</button>
       </div>
       <div id="ytt-librarypanel" style="display:none"></div>
@@ -214,12 +211,6 @@
     toast.id = "ytt-toast";
     document.body.appendChild(toast);
 
-    root.querySelector("#ytt-cols-less").onclick = () => changeCols(-1);
-    root.querySelector("#ytt-cols-more").onclick = () => changeCols(1);
-    root.querySelector("#ytt-layout").onclick = () => {
-      layoutMode = (layoutMode + 1) % LAYOUT_MODES.length;
-      applyLayoutMode();
-    };
     root.querySelector("#ytt-refresh").onclick = async () => {
       if (!confirm("Rebuild the snapshot now? This spends quota and replaces today's cache.")) return;
       await new Promise((r) => chrome.storage.local.remove(["ytt_snapshot_v1"], r));
@@ -413,43 +404,11 @@
   /** Layout modes, because where YouTube's chrome sits varies by screen size,
    *  zoom and whether the guide is expanded.  Auto measures; the others are
    *  manual overrides for when a measurement is wrong. */
-  const LAYOUT_MODES = [
-    { id: "auto", label: "layout: auto", top: null, left: null },
-    { id: "nochips", label: "layout: no chip row", top: 56, left: 240 },
-    { id: "narrow", label: "layout: no sidebar", top: 112, left: 0 },
-    { id: "wide", label: "layout: 240px guide", top: 112, left: 240 },
-    { id: "mini", label: "layout: 72px rail", top: 112, left: 72 },
-    { id: "flush", label: "layout: flush top", top: 0, left: 240 },
-    { id: "bare", label: "layout: no chrome at all", top: 0, left: 0 },
-  ];
-
-  let layoutMode = 0;
-
+  /** Layout is measured automatically (layout.js sets --ytt-top from the real
+   *  masthead height).  The old manual modes existed to work around a sidebar
+   *  offset that the full-width grid no longer uses, so they are gone. */
   function applyLayoutMode() {
-    const m = LAYOUT_MODES[layoutMode];
-    const btn = root?.querySelector("#ytt-layout");
-    if (btn) btn.textContent = m.label;
-    const rs = document.documentElement.style;
-    if (m.id === "auto") {
-      rs.removeProperty("--ytt-top");
-      rs.removeProperty("--ytt-left");
-      window.__yttLayout?.measure();
-    } else {
-      rs.setProperty("--ytt-top", m.top + "px");
-      rs.setProperty("--ytt-left", m.left + "px");
-    }
-    document.documentElement.classList.toggle("ytt-flush", m.id === "bare");
-    chrome.storage.local.set({ ytt_layout: m.id });
-  }
-
-  function changeCols(d) {
-    const cur = parseInt(
-      getComputedStyle(document.documentElement).getPropertyValue("--ytt-cols") || "5",
-      10,
-    );
-    const next = Math.min(10, Math.max(2, cur + d));
-    document.documentElement.style.setProperty("--ytt-cols", String(next));
-    chrome.storage.local.set({ ytt_cols: next });
+    window.__yttLayout?.measure();
   }
 
   function statusText() {
@@ -755,7 +714,7 @@
       // per-column "load more"
       if (row.cards.length) {
         const more = document.createElement("button");
-        more.className = "ytt-rowmore";
+        more.className = "ytt-loadmore";
         more.textContent = "load more";
         more.onclick = async () => {
           more.disabled = true;
@@ -1275,32 +1234,61 @@
     }
     const box = document.createElement("div");
     box.id = "ytt-helpbox";
+    // Sized to its content, capped so it can never exceed the window.
     box.style.cssText =
-      "position:fixed;inset:10% 22%;background:#161616;border:1px solid #444;" +
-      "border-radius:10px;padding:24px 28px;z-index:100004;font-size:13px;" +
-      "line-height:1.65;color:#ddd;overflow:auto;" +
+      "position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);" +
+      "width:min(560px,92vw);max-height:min(84vh,640px);overflow:auto;" +
+      "background:#161616;border:1px solid #3a3a3a;border-radius:10px;" +
+      "padding:18px 22px 20px;z-index:100004;font-size:12.5px;" +
+      "line-height:1.6;color:#ddd;box-sizing:border-box;" +
+      "box-shadow:0 16px 48px rgba(0,0,0,.7);" +
       "font-family:Roboto,system-ui,sans-serif;";
     box.innerHTML = `
-      <h2 style="margin:0 0 14px;font-size:15px;color:#fff">YousableTube</h2>
-      <p><b>Left-click</b> a video to watch it. Middle-click or Ctrl-click opens
-         it in a new tab.</p>
-      <p><b>Middle-click</b> a video to save it to Watch Later. Middle-click again
-         to remove it.</p>
-      <p><b>Right-click</b> a video to remove it permanently — no dialog. Hold and
-         drag with the right button to sweep a whole area.</p>
-      <p><b>Shift + left-drag</b> also sweeps a block for removal. Plain
-         left-drag does nothing, so you can never delete a video by accident.</p>
-      <p><b>library</b> opens Watch Later, subscriptions, history and account
-         links. One Watch Later video is promoted into each column daily.</p>
-      <p><b>rebuild now</b> forces a fresh daily snapshot.</p>
-      <p style="color:#888">No Shorts. No home-feed recommendations. No
-         subscription feed. No watch-page sidebar. Search is sorted newest-first.
-         Discovery comes from Hacker News, Lobsters, sampled topics and a blend of
-         several countries' most-popular charts — places YouTube's recommender has
-         no voice in.</p>
-      <button id="ytt-helpclose" style="margin-top:14px;background:#2a2a2a;
-        border:1px solid #555;color:#eee;padding:7px 16px;border-radius:5px;
-        cursor:pointer;font-size:12px">close</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;
+                  margin-bottom:12px;padding-bottom:9px;border-bottom:1px solid #2a2a2a">
+        <strong style="font-size:12px;letter-spacing:.09em;color:#fff">YOUSABLETUBE</strong>
+        <button id="ytt-helpclose" style="background:#2a2a2a;border:1px solid #444;
+          color:#ccc;padding:3px 12px;border-radius:4px;cursor:pointer;font-size:11px">close</button>
+      </div>
+
+      <h3 style="font-size:11px;letter-spacing:.07em;text-transform:uppercase;
+                 color:#888;margin:0 0 6px">Mouse</h3>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:14px">
+        <tr><td style="padding:2px 10px 2px 0;color:#9cc5f0;white-space:nowrap">left-click</td>
+            <td>watch the video</td></tr>
+        <tr><td style="padding:2px 10px 2px 0;color:#9cc5f0;white-space:nowrap">middle-click</td>
+            <td>save to Watch Later (again to remove)</td></tr>
+        <tr><td style="padding:2px 10px 2px 0;color:#9cc5f0;white-space:nowrap">right-click</td>
+            <td>remove permanently, no dialog</td></tr>
+        <tr><td style="padding:2px 10px 2px 0;color:#9cc5f0;white-space:nowrap">right-drag</td>
+            <td>sweep a whole area away</td></tr>
+        <tr><td style="padding:2px 10px 2px 0;color:#9cc5f0;white-space:nowrap">shift + drag</td>
+            <td>also sweeps; plain left-drag does nothing</td></tr>
+      </table>
+
+      <h3 style="font-size:11px;letter-spacing:.07em;text-transform:uppercase;
+                 color:#888;margin:0 0 6px">Buttons</h3>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:14px">
+        <tr><td style="padding:2px 10px 2px 0;color:#9cc5f0;white-space:nowrap">rebuild</td>
+            <td>fetch a fresh snapshot now</td></tr>
+        <tr><td style="padding:2px 10px 2px 0;color:#9cc5f0;white-space:nowrap">library</td>
+            <td>Watch Later, subscriptions, history, account</td></tr>
+        <tr><td style="padding:2px 10px 2px 0;color:#9cc5f0;white-space:nowrap">help</td>
+            <td>this panel</td></tr>
+      </table>
+
+      <h3 style="font-size:11px;letter-spacing:.07em;text-transform:uppercase;
+                 color:#888;margin:0 0 6px">The feed</h3>
+      <p style="margin:0 0 12px">Five columns, refreshed once a day: world news,
+         sci &amp; tech, nature &amp; history, art &amp; music, and a blend of several
+         countries' most-popular charts. Content comes from Hacker News, Lobsters
+         and sampled topics — never from YouTube's recommender.</p>
+
+      <h3 style="font-size:11px;letter-spacing:.07em;text-transform:uppercase;
+                 color:#888;margin:0 0 6px">Removed</h3>
+      <p style="margin:0;color:#8a8a8a">No Shorts. No home-feed recommendations.
+         No subscription feed. No watch-page sidebar. No autoplay. Search ranks by
+         how well results match what you typed.</p>
     `;
     document.body.appendChild(box);
     box.querySelector("#ytt-helpclose").onclick = () => box.remove();
@@ -1614,18 +1602,7 @@
   async function boot() {
     await loadState();
 
-    const cols = await new Promise((r) => chrome.storage.local.get(["ytt_cols"], (x) => r(x.ytt_cols)));
-    if (cols) document.documentElement.style.setProperty("--ytt-cols", String(cols));
-
-    const savedLayout = await new Promise((r) =>
-      chrome.storage.local.get({ ytt_layout: null }, (x) => r(x.ytt_layout)),
-    );
-    if (savedLayout) {
-      const i = LAYOUT_MODES.findIndex((m) => m.id === savedLayout);
-      if (i >= 0) layoutMode = i;
-    }
-
-  // ---- search results page ----
+    // ---- search results page ----
     if (location.pathname === "/results") {
       renderSearchPage();
       return;
