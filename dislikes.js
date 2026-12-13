@@ -1,4 +1,4 @@
-/* YousableTube — dislike counts (Return YouTube Dislike API)
+/* UseableTube — dislike counts (Return YouTube Dislike API)
  *
  * YouTube removed public dislike counts in November 2021 and dropped the field
  * from its Data API.  The Return YouTube Dislike project keeps a public API that

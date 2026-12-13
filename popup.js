@@ -1,4 +1,4 @@
-/* YousableTube — popup
+/* UseableTube — popup
  * Settings, Watch Later list and mute lists.  See popup.html.
  */
 
@@ -149,7 +149,7 @@ function render(state) {
 }
 
 document.getElementById("wipe").onclick = () => {
-  if (!confirm("Reset all YousableTube settings, mute lists and Watch Later?")) return;
+  if (!confirm("Reset all UseableTube settings, mute lists and Watch Later?")) return;
   const fresh = {
     hiddenVideos: {},
     mutedChannels: {},

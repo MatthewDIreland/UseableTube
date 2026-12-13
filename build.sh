@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build a release zip for YousableTube.
+# Build a release zip for UseableTube.
 #
-# Produces dist/yousabletube-<version>.zip containing exactly the files the
+# Produces dist/useabletube-<version>.zip containing exactly the files the
 # extension needs - no tests, no docs, no stray files.
 #
 # If keys/local.key exists it is injected into the PACKAGED copy only, so a
@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 VERSION=$(python3 -c "import json;print(json.load(open('manifest.json'))['version'])")
-OUT="dist/yousabletube-${VERSION}.zip"
+OUT="dist/useabletube-${VERSION}.zip"
 
 mkdir -p dist
 rm -f "$OUT"

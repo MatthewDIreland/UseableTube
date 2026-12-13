@@ -182,7 +182,7 @@
     root.id = "ytt-root";
     root.innerHTML = `
       <div id="ytt-bar">
-        <strong>YOUSABLETUBE</strong>
+        <strong>USEABLETUBE</strong>
         <span id="ytt-stamp"></span>
         <span id="ytt-status"></span>
         <span class="ytt-spacer"></span>
@@ -278,7 +278,7 @@
       "margin:10px 0;padding:9px 13px;background:#22201a;border:1px solid #4a4020;" +
       "border-radius:6px;color:#e0cfa0;font:12px/1.5 system-ui;";
     note.textContent =
-      "YousableTube could not load its own results" +
+      "UseableTube could not load its own results" +
       (query ? ` for "${query}"` : "") +
       ". Showing YouTube's results instead. Try again in a moment.";
 
@@ -1350,7 +1350,7 @@
     box.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;
                   margin-bottom:12px;padding-bottom:9px;border-bottom:1px solid #2a2a2a">
-        <strong style="font-size:12px;letter-spacing:.09em;color:#fff">YOUSABLETUBE</strong>
+        <strong style="font-size:12px;letter-spacing:.09em;color:#fff">USEABLETUBE</strong>
         <button id="ytt-helpclose" style="background:#2a2a2a;border:1px solid #444;
           color:#ccc;padding:3px 12px;border-radius:4px;cursor:pointer;font-size:11px">close</button>
       </div>

@@ -5,7 +5,7 @@ make the place miserable removed.
 
 **[Download the latest release](../../releases/latest)** · MIT licensed · no account, no tracking, no server.
 
-There is no YousableTube server. Everything runs in your browser, and everything it
+There is no UseableTube server. Everything runs in your browser, and everything it
 remembers (your Watch Later, what you've dismissed, what you've seen) is stored
 locally on your machine.
 
@@ -72,7 +72,7 @@ too.
 
 ## Install
 
-YousableTube is not on the Chrome Web Store — YouTube actively removes extensions
+UseableTube is not on the Chrome Web Store — YouTube actively removes extensions
 that change its feed, so a store listing would be temporary. Install it manually:
 
 1. Download the latest release and unzip it somewhere permanent.
@@ -96,7 +96,7 @@ Everything else works without it.
 1. Go to [console.cloud.google.com/apis/credentials](https://console.cloud.google.com/apis/credentials)
 2. Create a project, then enable **YouTube Data API v3** under *APIs & Services → Library*.
 3. *Credentials → Create credentials → API key*. Copy it.
-4. Click the YousableTube icon in your toolbar and paste it in.
+4. Click the UseableTube icon in your toolbar and paste it in.
 
 The free quota is 10,000 units per day. This uses roughly 600–700 of those on a
 build day, so it won't run out.
