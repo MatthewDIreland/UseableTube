@@ -1394,16 +1394,60 @@
       attachDrag();
       if (window.__yttLayout) window.__yttLayout.measure();
     }
-    document.documentElement.classList.add("ytt-active");
 
-    // If the grid still holds cards, it survived the restore intact - do not
-    // rebuild it, just make sure YouTube's own feed stays hidden behind it.
+    // ALWAYS re-assert that our feed covers YouTube's.  A restored page can come
+    // back with YouTube's own feed re-rendered on top of ours, and having cards
+    // in the DOM is not proof they are visible - this was why Back sometimes
+    // showed the old YouTube page even though our grid still existed.
+    forceHomeVisible();
+
     if (grid && grid.querySelectorAll(".ytt-card").length > 0) {
       scrubShorts();
       scrubSubscriptions();
       return;
     }
     await mountHomeFeed();
+  }
+
+  /** Make sure YouTube's home feed is hidden and ours is showing.  Idempotent,
+   *  cheap, and safe to call on every navigation.
+   *
+   *  Guarded against re-entry: it mutates the DOM, and it is called from a
+   *  MutationObserver, so without the flag it would trigger itself forever. */
+  let forcingHome = false;
+
+  function forceHomeVisible() {
+    if (forcingHome) return;
+    forcingHome = true;
+    try {
+      document.documentElement.classList.add("ytt-active");
+
+      const rootEl = document.getElementById("ytt-root");
+      if (rootEl) rootEl.style.setProperty("display", "block", "important");
+
+      // Hide every container YouTube uses to paint its own home feed.  Doing
+      // this by style rather than relying only on the stylesheet means it still
+      // works when a restored page has re-inlined its own styles over ours.
+      const hide = [
+        "ytd-browse #contents",
+        "ytd-rich-grid-renderer",
+        "#primary ytd-rich-grid-renderer",
+        "ytd-browse[page-subtype='home'] #contents",
+      ];
+      for (const sel of hide) {
+        document.querySelectorAll(sel).forEach((el) => {
+          if (el.dataset.yttHomeHidden === "1") return; // already done, no mutation
+          el.dataset.yttHomeHidden = "1";
+          el.style.setProperty("display", "none", "important");
+        });
+      }
+
+      // And make sure the search panel is not lying over it.
+      const sp = document.getElementById("ytt-searchpanel");
+      if (sp) sp.style.setProperty("display", "none", "important");
+    } finally {
+      forcingHome = false;
+    }
   }
 
   /** Ensure the search panel is put away.  It is position:fixed over the whole
@@ -1526,7 +1570,11 @@
       scrubShorts();
       scrubSubscriptions();
       wireHamburger();
-      if (allCards.length) document.documentElement.classList.add("ytt-active");
+      if (allCards.length) {
+        // YouTube re-renders its feed after a bfcache restore or an in-page
+        // navigation, which can un-hide it on top of ours.  Re-assert ours.
+        forceHomeVisible();
+      }
     });
     mo.observe(document.body, { childList: true, subtree: true });
 
@@ -1568,7 +1616,14 @@
     let lastHref = location.pathname + location.search;
     setInterval(() => {
       const href = location.pathname + location.search;
-      if (href === lastHref) return;
+
+      // Cheap, non-mutating check: on the home page our feed must stay on top.
+      // YouTube can restore or re-render its own feed without changing the URL,
+      // so the URL watcher alone is not enough.
+      if (href === lastHref) {
+        if (location.pathname === "/" && allCards.length) forceHomeVisible();
+        return;
+      }
       lastHref = href;
 
       if (location.pathname === "/") {
