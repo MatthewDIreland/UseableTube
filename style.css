@@ -376,7 +376,7 @@ html.ytt-flush ytd-feed-filter-chip-bar-renderer {
 
 .ytt-searchlist {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 12px;
   align-items: start;
 }

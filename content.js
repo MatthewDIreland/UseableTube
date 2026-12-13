@@ -237,10 +237,10 @@
     }
   }
 
-  /** Restore YouTube's own results and collapse our failed panel, so a search
-   *  that finds nothing (or errors) shows YouTube's results rather than a blank
-   *  page.  Better a list we did not curate than silence. */
-  function showYouTubeSearchResults(panel) {
+  /** Un-hide YouTube's results without the explanatory note.  Used when starting
+   *  a new search, so the previous query's cards are cleared rather than left on
+   *  screen while the new request is in flight. */
+  function showYouTubeSearchResultsQuiet() {
     const sel = [
       "ytd-search #contents",
       "ytd-two-column-search-results-renderer #primary",
@@ -252,20 +252,42 @@
         el.style.removeProperty("display");
       });
     }
+    // remove any note left by a previous failed search
+    document.querySelectorAll(".ytt-searchfallback").forEach((n) => n.remove());
+  }
+
+  /** Restore YouTube's own results and collapse our failed panel, so a search
+   *  that finds nothing (or errors) shows YouTube's results rather than a blank
+   *  page.  Better a list we did not curate than silence. */
+  function showYouTubeSearchResults(panel, query) {
+    const sel = [
+      "ytd-search #contents",
+      "ytd-two-column-search-results-renderer #primary",
+      "ytd-section-list-renderer",
+      "#primary.ytd-search",
+    ];
+    for (const s of sel) {
+      document.querySelectorAll(s).forEach((el) => {
+        el.style.removeProperty("display");
+      });
+    }
+    document.querySelectorAll(".ytt-searchfallback").forEach((n) => n.remove());
+
+    const note = document.createElement("div");
+    note.className = "ytt-searchfallback";
+    note.style.cssText =
+      "margin:10px 0;padding:9px 13px;background:#22201a;border:1px solid #4a4020;" +
+      "border-radius:6px;color:#e0cfa0;font:12px/1.5 system-ui;";
+    note.textContent =
+      "YousableTube could not load its own results" +
+      (query ? ` for "${query}"` : "") +
+      ". Showing YouTube's results instead. Try again in a moment.";
+
     if (panel) {
-      // leave a small note at the top explaining the fallback
-      const note = document.createElement("div");
-      note.className = "ytt-libnote";
-      note.style.margin = "0 0 10px";
-      note.textContent =
-        "YousableTube could not fetch results (YouTube may be rate-limiting). " +
-        "Showing YouTube's own results instead — press rebuild or reload to retry.";
       panel.innerHTML = "";
-      panel.appendChild(note);
-      // move the note above YouTube's results, then hide the rest of the panel
+      panel.style.display = "none";
       const parent = panel.parentElement;
       if (parent) parent.insertBefore(note, panel);
-      panel.style.display = "none";
     }
   }
 
@@ -1380,6 +1402,66 @@
     await mountHomeFeed();
   }
 
+  /** Render our search results for the current /results query.
+   *
+   *  This has to be callable repeatedly.  YouTube handles a new search by
+   *  changing the URL in-page - no reload - so a handler that only ran at boot
+   *  left the first search's results on screen forever, and later searches did
+   *  nothing at all.  That was why "AI news" appeared to return nothing while
+   *  the previous search stayed put. */
+  let lastSearchQuery = "";
+
+  /** Search results use the full page width, not the library modal. */
+  function ensureSearchPanel() {
+    let panel = document.getElementById("ytt-searchpanel");
+    if (panel) return panel;
+    panel = document.createElement("div");
+    panel.id = "ytt-searchpanel";
+    panel.style.setProperty("display", "none", "important");
+    panel.style.setProperty("position", "fixed", "important");
+    panel.style.setProperty("left", "0", "important");
+    panel.style.setProperty("right", "0", "important");
+    panel.style.setProperty("top", "56px", "important");
+    panel.style.setProperty("bottom", "0", "important");
+    panel.style.setProperty("overflow-y", "auto", "important");
+    panel.style.setProperty("background", "#0f0f0f", "important");
+    panel.style.setProperty("z-index", "2", "important");
+    panel.style.setProperty("padding", "10px 16px 60px", "important");
+    panel.style.setProperty("box-sizing", "border-box", "important");
+    document.body.appendChild(panel);
+    return panel;
+  }
+
+  async function renderSearchPage() {
+    if (location.pathname !== "/results") return;
+    const q = window.__yttSearch ? window.__yttSearch.currentQuery() : "";
+    if (!q) return;
+    if (q === lastSearchQuery) return; // already showing this query
+    lastSearchQuery = q;
+
+    const panel = ensureSearchPanel();
+    panel.style.setProperty("display", "block", "important");
+    document.documentElement.classList.add("ytt-active");
+
+    // Show YouTube's results again while the new search loads, so a slow fetch
+    // never leaves the previous query's cards on screen.
+    showYouTubeSearchResultsQuiet();
+    panel.innerHTML = '<div class="ytt-libloading">searching…</div>';
+
+    try {
+      const results = await window.__yttSearch.render(panel, q);
+      if (results && results.length) {
+        hideYouTubeSearchResults();
+      } else {
+        showYouTubeSearchResults(panel, q);
+      }
+    } catch (_) {
+      showYouTubeSearchResults(panel, q);
+    }
+
+    if (window.__yttSuggestions) window.__yttSuggestions.watch();
+  }
+
   async function boot() {
     await loadState();
 
@@ -1394,39 +1476,10 @@
       if (i >= 0) layoutMode = i;
     }
 
-    // ---- search results page: replace with our newest-first list ----
+  // ---- search results page ----
     if (location.pathname === "/results") {
-      const q = window.__yttSearch ? window.__yttSearch.currentQuery() : "";
-      if (q) {
-        if (!document.getElementById("ytt-root")) buildShell();
-        const panel = document.getElementById("ytt-librarypanel");
-        if (panel) {
-          panel.style.display = "block";
-          document.documentElement.classList.add("ytt-active");
-
-          // Show our panel ABOVE YouTube's results while we fetch, but do not
-          // hide YouTube's results until we actually have something to show.
-          // Previously the results were hidden first, so a failed or slow search
-          // left an empty page with no explanation - it looked like search had
-          // silently died.
-          window.__yttSearch
-            .render(panel, q)
-            .then((results) => {
-              if (results && results.length) {
-                hideYouTubeSearchResults();
-              } else {
-                // fall back to YouTube's own results rather than a blank page
-                showYouTubeSearchResults(panel);
-              }
-            })
-            .catch(() => {
-              showYouTubeSearchResults(panel);
-            });
-
-          if (window.__yttSuggestions) window.__yttSuggestions.watch();
-          return;
-        }
-      }
+      renderSearchPage();
+      return;
     }
 
     // ---- not the home page: strip suggestions and stop ----
@@ -1493,13 +1546,35 @@
       if (location.pathname === "/") remount();
     });
 
-    let lastPath = location.pathname;
+    // Watch the full URL, not just the path.  YouTube performs a new search by
+    // changing only the query string on /results, so a path-only watcher never
+    // noticed a second search and left the first one's results on screen.
+    let lastHref = location.pathname + location.search;
     setInterval(() => {
-      if (location.pathname !== lastPath) {
-        lastPath = location.pathname;
-        if (lastPath === "/") remount();
+      const href = location.pathname + location.search;
+      if (href === lastHref) return;
+      lastHref = href;
+
+      if (location.pathname === "/") {
+        remount();
+      } else if (location.pathname === "/results") {
+        // a different search_query on the same page counts as a navigation
+        lastSearchQuery = ""; // force a re-render for the new query
+        renderSearchPage();
       }
-    }, 600);
+    }, 400);
+
+    // YouTube also fires these on in-page navigation; use them as a fast path.
+    document.addEventListener("yt-navigate-finish", () => {
+      if (location.pathname === "/results") {
+        renderSearchPage();
+      }
+    });
+    document.addEventListener("yt-page-data-updated", () => {
+      if (location.pathname === "/results") {
+        renderSearchPage();
+      }
+    });
   }
 
   // storage changes from the popup (unmuting) should reflect without reload
