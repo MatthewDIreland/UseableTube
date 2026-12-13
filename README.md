@@ -1,4 +1,4 @@
-# YousableTube
+# UseableTube
 
 A calmer YouTube. Not a different video site — the same videos, with the parts that
 make the place miserable removed.
