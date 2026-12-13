@@ -508,8 +508,16 @@
     if (!channels.length) {
       const note = document.createElement("div");
       note.className = "ytt-searchnote";
-      note.textContent = "No channels matched — only videos.";
-      note.style.display = "none"; // hide an empty row rather than shout about it
+      // A name-like query that finds no channel usually means the channel's
+      // handle has extra characters (often digits) that YouTube will not match
+      // against the short name.  Say so, rather than showing nothing.
+      const looksLikeName = /^[A-Za-z0-9._\-]{3,}$/.test(
+        String(query || "").replace(/\s+/g, "").replace(/^@/, ""),
+      );
+      note.textContent = looksLikeName
+        ? `No channel found for "${query}". YouTube does not match short names against handles — ` +
+          `if you know the channel's @handle, search that exactly (for example @name1234).`
+        : "No channels matched — only videos.";
       chSection.appendChild(note);
     }
 
