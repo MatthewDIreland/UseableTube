@@ -1246,14 +1246,17 @@
     };
 
     let snap = await window.__yttSnap.readSnapshot();
+    // Show the running version next to the snapshot age, so it is obvious
+    // whether a reload has actually picked up new code.
     const stamp = root && root.querySelector("#ytt-stamp");
+    const VER = chrome.runtime.getManifest().version;
 
     if (window.__yttSnap.isFresh(snap)) {
-      if (stamp) stamp.textContent = `snapshot ${window.__yttSnap.ageLabel(snap)}`;
+      if (stamp) stamp.textContent = `v${VER} · snapshot ${window.__yttSnap.ageLabel(snap)}`;
       say("");
     } else {
       say("building today's snapshot…");
-      if (stamp) stamp.textContent = "building…";
+      if (stamp) stamp.textContent = `v${VER} · building…`;
       try {
         snap = await window.__yttSnap.buildSnapshot({
           apiKey: apiKey || "",
@@ -1262,7 +1265,7 @@
           onProgress: say,
         });
         await window.__yttSnap.writeSnapshot(snap);
-        if (stamp) stamp.textContent = "snapshot just now";
+        if (stamp) stamp.textContent = `v${VER} · snapshot just now`;
       } catch (e) {
         if (stamp) {
           stamp.textContent = snap
