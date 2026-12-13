@@ -590,6 +590,17 @@
     grid.style.setProperty("gap", "14px", "important");
     grid.style.setProperty("align-items", "start", "important");
 
+    // Pre-compute every id that the columns themselves will show, so a Watch
+    // Later pick can be tested against the WHOLE page rather than only the
+    // column being built.  Without this, column 1's promoted pick could reappear
+    // as a normal card in column 3, and vice versa.
+    const shownIds = new Set();
+    for (const r of rows) {
+      for (const c of r.cards) shownIds.add(c.id);
+    }
+    // also guard against two columns being handed the same pick
+    const usedPicks = new Set();
+
     for (const row of rows) {
       const col = document.createElement("div");
       col.className = "ytt-col";
@@ -631,10 +642,9 @@
       const list = [];
       let wlPromoted = null;
       const pick = wlPicks[row.id];
-      if (pick) {
-        // do not duplicate a video that already appears in this column
-        const already = row.cards.some((c) => c.id === pick.id);
-        if (!already) wlPromoted = { ...pick, _promoted: true };
+      if (pick && !shownIds.has(pick.id) && !usedPicks.has(pick.id)) {
+        wlPromoted = { ...pick, _promoted: true };
+        usedPicks.add(pick.id);
       }
       for (const c of row.cards) list.push(c);
       if (wlPromoted) {

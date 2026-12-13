@@ -255,7 +255,71 @@
     return kept;
   }
 
+  // ------------------------------------------------------------ classification
+
+  /** Keyword sets used to keep a video in the right column.
+   *
+   *  Without this, a row was filled purely by search text, and YouTube returns
+   *  anything loosely matching any word in the query - so a nature documentary
+   *  surfaced under "new science research" and appeared in Sci & tech.
+   *
+   *  A result is accepted for a row if its title+channel matches that row's
+   *  keywords and does not match a more specific row's keywords better.
+   */
+  const ROW_KEYWORDS = {
+    world: [
+      "war", "election", "geopolit", "sanction", "diplomat", "government",
+      "parliament", "president", "minister", "economy", "inflation", "protest",
+      "policy", "senate", "congress", "treaty", "border", "military", "nato",
+      "conflict", "ceasefire", "referendum", "tariff", "immigration",
+    ],
+    sci: [
+      "science", "research", "engineer", "physics", "quantum", "comput", "software",
+      "program", "code", "ai ", "artificial intelligence", "algorithm", "chip",
+      "semiconductor", "robot", "tech", "biolog", "genome", "experiment", "study",
+      "breakthrough", "data", "math", "chemistry", "neuroscience", "fusion",
+      "space", "nasa", "rocket",
+    ],
+    nature: [
+      "wildlife", "animal", "nature", "dinosaur", "fossil", "species", "ecosystem",
+      "documentary", "amazon", "ocean", "reef", "forest", "bird", "mammal",
+      "insect", "predator", "prehistoric", "ancient", "archaeolog", "history",
+      "civilisation", "civilization", "empire", "excavat", "atmospheric",
+      "planet", "earth", "climate", "glacier", "volcan", "evolutio",
+    ],
+    art: [
+      "art", "music", "painting", "sculpt", "design", "film", "cinema", "album",
+      "guitar", "piano", "song", "concert", "band", "theatre", "theater", "dance",
+      "poetry", "novel", "photograph", "calligraph", "craft", "ceramic", "pottery",
+      "architect", "fashion", "animation", "illustrat", "strument",
+      // performance and creative-craft vocabulary
+      "performance", "performer", "busker", "violin", "cellist", "orchestra",
+      "choir", "singer", "vocal", "artist", "gallery", "museum", "exhibition",
+      "sketch", "drawing", "woodwork", "workshop", "made", "making", "handmade",
+    ],
+  };
+
+  function rowMatches(def, card) {
+    const text = ((card.title || "") + " " + (card.chanName || "")).toLowerCase();
+    let hits = 0;
+    for (const kw of ROW_KEYWORDS[def.id] || []) {
+      if (text.includes(kw)) hits++;
+    }
+    return hits;
+  }
+
+  /** True when this card clearly belongs to a DIFFERENT row more than this one. */
+  function belongsElsewhere(def, card) {
+    const here = rowMatches(def, card);
+    for (const other of Object.keys(ROW_KEYWORDS)) {
+      if (other === def.id) continue;
+      if (rowMatches({ id: other }, card) > here) return true;
+    }
+    return false;
+  }
+
   // ------------------------------------------------------------ build
+
 
   /** Build a fresh daily snapshot.  Caller guarantees it is at most once/day.
    *
@@ -289,7 +353,20 @@
       }
 
       pool.sort((a, b) => (b.views || 0) - (a.views || 0));
-      const fresh = dedupe(pool);
+
+      // Keep only results that actually belong in this column.  A video with no
+      // matching keyword at all is dropped too: search relevance alone is what
+      // let a nature documentary appear under Sci & tech.
+      const relevant = pool.filter((c) => {
+        const score = rowMatches(def, c);
+        if (score < 1) return false;
+        return !belongsElsewhere(def, c);
+      });
+
+      // if filtering is too strict for this row, fall back to the unfiltered
+      // pool rather than leaving the column empty
+      const chosenPool = relevant.length >= 6 ? relevant : pool;
+      const fresh = dedupe(chosenPool);
       rows.push({
         id: def.id,
         label: def.label,
