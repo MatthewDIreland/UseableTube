@@ -1,0 +1,9 @@
+dist/
+*.zip
+.DS_Store
+node_modules/
+
+# never commit API keys or local secrets
+*.local.json
+.env
+.env.*

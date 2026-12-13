@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>YousableTube</title>
+  <style>
+    body {
+      width: 340px;
+      margin: 0;
+      padding: 12px;
+      background: #141414;
+      color: #ddd;
+      font: 12px/1.5 "Roboto", system-ui, sans-serif;
+    }
+    h1 { font-size: 13px; margin: 0 0 2px; color: #fff; letter-spacing: .04em; }
+    .sub { color: #777; font-size: 11px; margin-bottom: 12px; }
+    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: #888;
+         margin: 16px 0 6px; border-bottom: 1px solid #2a2a2a; padding-bottom: 4px; }
+    .row { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+    .row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row button { background: #2a2a2a; border: 1px solid #3a3a3a; color: #ccc;
+                  border-radius: 3px; padding: 1px 7px; font-size: 10px; cursor: pointer; }
+    .row button:hover { background: #3d2020; border-color: #6a3030; color: #ffb0b0; }
+    .empty { color: #555; font-style: italic; padding: 4px 0; }
+    .count { color: #666; font-size: 10px; }
+    #wipe { background: #3a1d1d; border-color: #6a3030; color: #ffb0b0; width: 100%;
+            padding: 6px; border-radius: 4px; cursor: pointer; margin-top: 14px; font-size: 11px; }
+    input { width: 100%; box-sizing: border-box; background: #0a0a0a; border: 1px solid #3a3a3a;
+            color: #eee; border-radius: 4px; padding: 6px 8px; font-size: 11px;
+            font-family: ui-monospace, monospace; }
+    input:focus { outline: none; border-color: #5a7fb5; }
+    .btnrow { display: flex; gap: 6px; margin-top: 6px; }
+    .btnrow button { flex: 1; background: #26364a; border: 1px solid #3b5473; color: #cfe2ff;
+                     border-radius: 4px; padding: 6px; font-size: 11px; cursor: pointer; }
+    .status { margin-top: 7px; font-size: 11px; color: #7bd88f; min-height: 14px; }
+    .hint { color: #666; font-size: 10.5px; margin-top: 5px; line-height: 1.45; }
+    .hint a { color: #6ea8ff; }
+  </style>
+</head>
+<body>
+  <h1>YOUSABLETUBE</h1>
+  <div class="sub">Right-click a video to remove it. Middle-click saves it.</div>
+
+  <h2>YouTube API key <span class="count" id="keystate"></span></h2>
+  <input id="apikey" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false">
+  <div class="btnrow">
+    <button id="savekey">save</button>
+    <button id="clearkey">clear</button>
+  </div>
+  <div class="status" id="keystatus"></div>
+  <div class="hint">
+    Optional. Needed only for the <b>YouTube popular</b> column, and for
+    newest-first search. Get a free key at
+    <a href="https://console.cloud.google.com/apis/credentials" target="_blank">console.cloud.google.com</a>
+    (enable “YouTube Data API v3”). It stays in this browser; nothing is sent
+    anywhere except Google.
+  </div>
+
+  <h2>Watch later <span class="count" id="wlcount"></span></h2>
+  <div id="wllist"></div>
+
+  <h2>Muted topics <span class="count" id="topiccount"></span></h2>
+  <div id="topics"></div>
+
+  <h2>Muted channels <span class="count" id="chancount"></span></h2>
+  <div id="chans"></div>
+
+  <div class="count" id="stats"></div>
+  <button id="wipe">Reset all settings and history</button>
+
+  <script src="popup.js"></script>
+</body>
+</html>

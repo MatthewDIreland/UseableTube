@@ -1,0 +1,666 @@
+/* YT Triage — dense triage grid over the YouTube home feed */
+
+:root {
+  --ytt-gap: 8px;
+  --ytt-cols: 5;
+  --ytt-card-w: 150px;
+}
+
+/* ---------- page shell ---------- */
+
+html.ytt-active #ytt-root {
+  display: block;
+}
+
+html.ytt-active #contents.ytd-browse,
+html.ytt-active ytd-rich-grid-renderer,
+html.ytt-active #primary #contents {
+  /* hide YouTube's own home feed while ours is mounted */
+  display: none !important;
+}
+
+/* The black ribbon under the search bar is the filter chip row.  It exists only
+ * to let you pick "All / Music / Gaming", which this extension makes pointless:
+ * we are not ranking, so there is nothing to filter by.  Hide it, and remove the
+ * gap it leaves behind, in every mode except the ones that deliberately show it. */
+html.ytt-active #chips-wrapper,
+html.ytt-active ytd-feed-filter-chip-bar-renderer,
+html.ytt-active #chip-bar,
+html.ytt-active ytd-feed-filter-chip-bar-renderer #chips {
+  display: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+}
+
+/* The page column reserves space for that row; collapse it too. */
+html.ytt-active #page-manager {
+  padding-top: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+}
+
+html.ytt-active #content {
+  height: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+/* THE BLACK BAR.
+ * The diagnostic showed: div#frosted-glass, y=0, h=112, w=1564, fixed, z=2018,
+ * background rgba(15,15,15,0.8).  That is YouTube's blurred backdrop behind the
+ * masthead — it is 112px tall (56px masthead + 56px chip row) and it kept its
+ * full height even though we hid the chip row inside it.  It painted a translucent
+ * black ribbon over our first row.
+ * Shrink it to exactly the masthead height. */
+html.ytt-active #frosted-glass {
+  height: 56px !important;
+  min-height: 0 !important;
+}
+
+/* YouTube's left guide would sit on top of the leftmost column now that the grid
+ * spans the full width, so it is hidden on the home page.  The hamburger button
+ * stays usable: on the home page it now opens YT Triage's own "my picks" panel
+ * instead of toggling an invisible sidebar.  (See content.js wireHamburger.) */
+html.ytt-active #guide,
+html.ytt-active ytd-guide-renderer,
+html.ytt-active ytd-mini-guide-renderer,
+html.ytt-active #guide-content {
+  display: none !important;
+}
+
+/* The masthead is the only fixed chrome left.  Its height is measured at
+ * runtime by layout.js into --ytt-top, so zoom and layout changes are handled
+ * without hard-coded numbers. */
+html.ytt-active ytd-masthead {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2000;
+}
+
+/* "flush" layout mode: hide YouTube's chrome entirely and take the full screen */
+html.ytt-flush ytd-masthead,
+html.ytt-flush #guide,
+html.ytt-flush ytd-guide-renderer,
+html.ytt-flush ytd-mini-guide-renderer,
+html.ytt-flush #chips-wrapper,
+html.ytt-flush ytd-feed-filter-chip-bar-renderer {
+  display: none !important;
+}
+
+#ytt-root {
+  display: none;
+  position: fixed;
+  /* Full viewport width, always.  This previously used left:var(--ytt-left),
+   * i.e. the measured sidebar offset.  If that measurement came back small or
+   * stale the entire page was narrow, and each row then fitted only ~3 cards.
+   * The grid inside is absolutely positioned, so this only needs to be a
+   * full-screen scroller. */
+  top: var(--ytt-top, 56px);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  max-width: 100vw;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px 16px 80px;
+  background: var(--yt-spec-base-background, #0f0f0f);
+  color: var(--yt-spec-text-primary, #f1f1f1);
+  font-family: "Roboto", "Segoe UI", system-ui, sans-serif;
+  box-sizing: border-box;
+  z-index: 1;
+  /* reserve the scrollbar gutter so adding cards does not shift the grid width */
+  scrollbar-gutter: stable;
+}
+
+/* ---------- my picks ---------- */
+
+#ytt-picksbox {
+  background: #1a1a1a;
+  border: 1px solid #333;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.ytt-picksrow { display: flex; gap: 6px; }
+
+#ytt-pickinput {
+  flex: 1;
+  background: #0e0e0e;
+  border: 1px solid #3a3a3a;
+  color: #eee;
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+#ytt-pickinput:focus { outline: none; border-color: #5a5a5a; }
+
+#ytt-pickadd {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  color: #ddd;
+  border-radius: 4px;
+  padding: 5px 12px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+#ytt-picklist { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+
+.ytt-chip {
+  background: #24303f;
+  border: 1px solid #34506e;
+  border-radius: 12px;
+  padding: 2px 4px 2px 10px;
+  color: #bcd6f5;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ytt-chip button {
+  background: transparent;
+  border: none;
+  color: #7d9cbd;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 4px;
+}
+.ytt-chip button:hover { color: #ff9a9a; }
+
+.ytt-pickempty { color: #555; font-style: italic; }
+
+.ytt-pickshint { color: #666; font-size: 11px; margin-top: 8px; }
+
+/* ---------- daily snapshot: five side-by-side columns ---------- */
+
+/* Five sections, side by side, each a vertical stack of cards.  This is the
+ * newspaper layout: read down a column, and across to change subject.
+ * It steps down on narrow windows but never becomes one column. */
+#ytt-grid.ytt-columns {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 14px;
+  align-items: start;
+  width: 100%;
+}
+
+@media (max-width: 1100px) {
+  #ytt-grid.ytt-columns { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 850px) {
+  #ytt-grid.ytt-columns { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
+
+.ytt-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+}
+
+.ytt-colhead {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c8c8c8;
+  border-bottom: 2px solid #3a3a3a;
+  padding-bottom: 4px;
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.ytt-colbody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ytt-columns .ytt-card { margin: 0; }
+
+/* note shown when a column has no content (e.g. no API key yet) */
+.ytt-colnote {
+  font-size: 11px;
+  color: #777;
+  line-height: 1.5;
+  background: #161616;
+  border: 1px dashed #333;
+  border-radius: 5px;
+  padding: 10px;
+}
+
+.ytt-rowlabel {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #e2e2e2;
+}
+
+.ytt-rowmeta {
+  font-size: 10px;
+  color: #666;
+}
+
+.ytt-rowmore {
+  background: #1d1d1d;
+  border: 1px dashed #3a3a3a;
+  color: #999;
+  border-radius: 6px;
+  padding: 10px;
+  font-size: 11px;
+  cursor: pointer;
+  align-self: stretch;
+  min-height: 80px;
+}
+.ytt-rowmore:hover { background: #262626; color: #ddd; border-color: #555; }
+.ytt-rowmore:disabled { opacity: .5; cursor: default; }
+
+/* ---------- library panel ---------- */
+
+#ytt-librarypanel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(860px, 92vw);
+  max-height: 84vh;
+  overflow-y: auto;
+  background: #131313;
+  border: 1px solid #333;
+  border-radius: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
+  padding: 18px 20px 22px;
+  z-index: 100003;
+  color: #ddd;
+  font-family: "Roboto", "Segoe UI", system-ui, sans-serif;
+}
+
+.ytt-libhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #2a2a2a;
+}
+.ytt-libhead strong { font-size: 13px; letter-spacing: 0.1em; color: #fff; }
+.ytt-libhead button {
+  background: #2a2a2a; border: 1px solid #444; color: #ccc;
+  border-radius: 4px; padding: 4px 12px; font-size: 11px; cursor: pointer;
+}
+.ytt-libhead button:hover { background: #383838; }
+
+.ytt-libsec { margin-bottom: 20px; }
+.ytt-libsec h3 {
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+  color: #999; margin: 0 0 9px; font-weight: 600;
+}
+.ytt-libcount {
+  display: inline-block; background: #26364a; color: #9cc5f0;
+  border-radius: 9px; padding: 0 7px; font-size: 10px; margin-left: 5px;
+}
+
+.ytt-liblist { display: flex; flex-direction: column; gap: 7px; }
+
+.ytt-libitem {
+  display: flex; align-items: center; gap: 10px;
+  background: #191919; border: 1px solid #262626; border-radius: 6px;
+  padding: 6px;
+}
+.ytt-libthumb img {
+  width: 92px; height: 52px; object-fit: cover; border-radius: 3px; display: block;
+}
+.ytt-libmeta { flex: 1; min-width: 0; }
+.ytt-libtitle {
+  color: #eee; text-decoration: none; font-size: 12px; display: block;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ytt-libtitle:hover { color: #fff; text-decoration: underline; }
+.ytt-libsub { color: #777; font-size: 11px; margin-top: 2px; }
+.ytt-libremove {
+  background: transparent; border: 1px solid #3a2a2a; color: #a06666;
+  border-radius: 4px; width: 26px; height: 26px; cursor: pointer; font-size: 15px;
+  line-height: 1;
+}
+.ytt-libremove:hover { background: #3a1d1d; color: #ff9a9a; }
+
+.ytt-libempty { color: #666; font-style: italic; font-size: 12px; padding: 6px 0; }
+
+.ytt-liblinks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ytt-liblink {
+  display: block; background: #191919; border: 1px solid #262626;
+  border-radius: 6px; padding: 10px 12px; text-decoration: none;
+}
+.ytt-liblink:hover { background: #212121; border-color: #3a3a3a; }
+.ytt-liblinkname { display: block; color: #dce8f5; font-size: 12px; }
+.ytt-liblinkdesc { display: block; color: #6f6f6f; font-size: 10.5px; margin-top: 3px; }
+
+.ytt-libnote { color: #666; font-size: 11px; margin-top: 9px; line-height: 1.5; }
+.ytt-libloading { color: #777; font-size: 12px; padding: 20px; text-align: center; }
+
+/* ---------- search results ---------- */
+
+.ytt-searchresults { width: 100%; }
+
+.ytt-searchhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #999;
+  border-bottom: 1px solid #2a2a2a;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+
+.ytt-searchenote {
+  color: #6f8f6f;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11px;
+}
+
+.ytt-searchlist {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.ytt-searchcard { margin: 0; }
+
+/* ---------- watch later ---------- */
+
+.ytt-card.ytt-in-wl {
+  border-color: #3b6a9a;
+}
+.ytt-card.ytt-in-wl::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #4a8fd4;
+  pointer-events: none;
+}
+
+.ytt-card.ytt-promoted {
+  border-color: #7a6a2a;
+  box-shadow: 0 0 0 1px rgba(200, 170, 60, 0.35);
+}
+
+.ytt-wl-badge {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  right: 0;
+  background: rgba(140, 115, 30, 0.92);
+  color: #fff8dc;
+  font-size: 9px;
+  letter-spacing: 0.09em;
+  padding: 2px 4px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* ---------- header ---------- */
+
+#ytt-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--yt-spec-text-secondary, #aaa);
+  user-select: none;
+  /* Without wrap the six buttons plus the status text overflowed the right edge
+   * and "rebuild now" was pushed off-screen entirely. */
+}
+
+#ytt-bar #ytt-status,
+#ytt-bar #ytt-stamp {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 38vw;
+}
+
+#ytt-bar #ytt-stamp {
+  color: #6f8f6f;
+}
+
+#ytt-bar strong {
+  color: var(--yt-spec-text-primary, #f1f1f1);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+#ytt-bar .ytt-spacer { flex: 1; }
+
+#ytt-bar button {
+  background: transparent;
+  border: 1px solid #3a3a3a;
+  color: inherit;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+#ytt-bar button:hover { background: #222; border-color: #555; }
+
+/* Rebuild is the one action that must always be reachable, so it is pinned
+ * first in the flow and visually distinct. */
+#ytt-bar #ytt-refresh {
+  border-color: #4a6a4a;
+  color: #9ccf9c;
+}
+#ytt-bar #ytt-refresh:hover { background: #1e2e1e; }
+
+/* ---------- grid ---------- */
+
+#ytt-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--ytt-cols), minmax(0, 1fr));
+  gap: var(--ytt-gap);
+  align-items: start;
+}
+
+.ytt-card {
+  position: relative;
+  cursor: pointer;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #181818;
+  border: 1px solid transparent;
+  transition: border-color 0.08s linear;
+  min-width: 0;
+  /* It is an <a> now, so neutralise link defaults */
+  display: block;
+  text-decoration: none !important;
+  color: inherit !important;
+  -webkit-user-drag: none;
+}
+
+.ytt-card img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+  background: #222;
+}
+
+.ytt-card .ytt-meta {
+  padding: 4px 5px 6px;
+  font-size: 11.5px;
+  line-height: 1.28;
+}
+
+.ytt-card .ytt-title {
+  color: var(--yt-spec-text-primary, #f1f1f1);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 500;
+}
+
+.ytt-card .ytt-sub {
+  margin-top: 2px;
+  color: var(--yt-spec-text-secondary, #999);
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ytt-card .ytt-dur {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  background: rgba(0, 0, 0, 0.82);
+  color: #fff;
+  font-size: 10px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.ytt-card .ytt-tag {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  background: rgba(120, 20, 20, 0.9);
+  color: #fff;
+  font-size: 9.5px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  display: none;
+  pointer-events: none;
+}
+.ytt-card.ytt-marked .ytt-tag { display: block; }
+
+.ytt-card:hover { border-color: #4a4a4a; }
+
+.ytt-card.ytt-marked {
+  border-color: #e05252;
+}
+.ytt-card.ytt-marked::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(200, 40, 40, 0.28);
+  pointer-events: none;
+}
+
+/* rubber band */
+#ytt-band {
+  position: fixed;
+  border: 1px solid #6ea8ff;
+  background: rgba(80, 140, 255, 0.14);
+  pointer-events: none;
+  z-index: 99999;
+  display: none;
+}
+
+/* action bar after drag */
+#ytt-actions {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  background: #1c1c1c;
+  border: 1px solid #444;
+  border-radius: 8px;
+  padding: 9px 12px;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  z-index: 100000;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+#ytt-actions .ytt-count {
+  color: #ddd;
+  margin-right: 4px;
+}
+
+#ytt-actions button {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  color: #eee;
+  border-radius: 5px;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+#ytt-actions button:hover { background: #383838; }
+#ytt-actions button.ytt-danger { border-color: #8a3030; }
+#ytt-actions button.ytt-danger:hover { background: #4a2020; }
+#ytt-actions kbd {
+  background: #000;
+  border: 1px solid #555;
+  border-radius: 3px;
+  padding: 0 4px;
+  font-size: 10px;
+  margin-right: 5px;
+  color: #bbb;
+}
+
+#ytt-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 78px;
+  transform: translateX(-50%);
+  background: #0e3d1e;
+  border: 1px solid #2c7a44;
+  color: #d6ffe3;
+  padding: 7px 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  display: none;
+  z-index: 100001;
+}
+
+/* toast anchored over the clicked card */
+#ytt-toast.ytt-toast-over {
+  font-size: 12px;
+  padding: 8px 16px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+#ytt-empty {
+  padding: 40px;
+  text-align: center;
+  color: #888;
+  font-size: 13px;
+}
+
+/* horizontal drag should not select text */
+html.ytt-dragging,
+html.ytt-dragging * {
+  user-select: none !important;
+}
