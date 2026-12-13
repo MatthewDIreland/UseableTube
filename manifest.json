@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YousableTube",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "description": "A calmer YouTube home: no Shorts, no recommendation feed, no watch-page sidebar. Dense columns from sources YouTube's algorithm has no voice in, newest-first search, and instant right-click removal.",
   "permissions": [
     "storage",

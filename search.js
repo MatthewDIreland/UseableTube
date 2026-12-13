@@ -201,35 +201,35 @@
    *  search decided to show. */
   /** Find channels for a query, beyond what one search returns.
    *
-   *  YouTube search only returns a handful of channels and does partial-word
-   *  matching poorly.  Searching "lateholocene" returned two unrelated channels
-   *  while the wanted channel @LateHolocene5761 was missing; searching
-   *  "lateholocene5761" found it.  Handles often carry a numeric suffix, so a
-   *  partial name never matches.
+   *  The key discovery: YouTube supports a `channel:` search operator.
+   *  Searching "lateholocene" returns unrelated channels, but
+   *  "channel:lateholocene" returns @LateHolocene5761 first.  This is the one
+   *  reliable way to find a channel by partial name, and it is what the
+   *  Channels row should use.
    *
-   *  So for a single-token query we run a few extra searches - with the query as
-   *  a quote, and with common suffixes appended - and merge the channel results.
-   *  Merging only; nothing is hidden if those searches find nothing. */
+   *  We run the plain search plus the operator form, and merge - the operator
+   *  form finds channels the plain search misses, and the plain form still finds
+   *  things when there is no such channel. */
   async function findChannels(query) {
     const raw = String(query || "").trim();
-    const compact = raw.replace(/\s+/g, "").replace(/^@/, "");
-    const looksLikeName = /^[A-Za-z0-9._\-]{3,}$/.test(compact);
+    if (!raw) return [];
+
+    // strip a leading @ so "@monerotalk" and "monerotalk" both work
+    const bare = raw.replace(/^@/, "").trim();
+    if (!bare) return [];
 
     const queries = [];
     const add = (q) => {
       if (q && !queries.includes(q)) queries.push(q);
     };
-    add(raw);
-    if (looksLikeName) {
-      // quoted, which pushes YouTube toward an exact-name match
-      add(`"${compact}"`);
-      // A run-together name often carries a numeric suffix on the real handle
-      // (@LateHolocene5761).  Splitting trailing digits into a second word is
-      // what makes YouTube find it: "lateholocene 5761" works where
-      // "lateholocene" does not - the short name is simply not indexed.
-      const m = compact.match(/^([A-Za-z][A-Za-z._\-]+?)(\d{2,})$/);
-      if (m) add(`${m[1]} ${m[2]}`);
-    }
+
+    // operator form first: it is the precise one
+    add(`channel:${bare}`);
+    // then the plain form, in case the name is not a channel at all
+    if (bare !== raw) add(raw);
+    // a run-together name often has trailing digits on its handle
+    const m = bare.match(/^([A-Za-z][A-Za-z._\-]+?)(\d{2,})$/);
+    if (m) add(`channel:${m[1]}`);
 
     const seen = new Map(); // channelId -> card
     for (const q of queries.slice(0, 3)) {
@@ -242,8 +242,7 @@
       } catch (_) {
         /* one query failing must not lose the others */
       }
-      // be gentle; these are extra requests on top of the main search
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, 200));
     }
 
     return [...seen.values()];
@@ -508,16 +507,7 @@
     if (!channels.length) {
       const note = document.createElement("div");
       note.className = "ytt-searchnote";
-      // A name-like query that finds no channel usually means the channel's
-      // handle has extra characters (often digits) that YouTube will not match
-      // against the short name.  Say so, rather than showing nothing.
-      const looksLikeName = /^[A-Za-z0-9._\-]{3,}$/.test(
-        String(query || "").replace(/\s+/g, "").replace(/^@/, ""),
-      );
-      note.textContent = looksLikeName
-        ? `No channel found for "${query}". YouTube does not match short names against handles — ` +
-          `if you know the channel's @handle, search that exactly (for example @name1234).`
-        : "No channels matched — only videos.";
+      note.textContent = "No channels matched — showing videos only.";
       chSection.appendChild(note);
     }
 
