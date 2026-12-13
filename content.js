@@ -35,6 +35,10 @@
   let rendered = 0;
   const PAGE = 72;
 
+  /** True while we are writing our own state to storage, so the onChanged
+   *  listener can tell our write apart from an edit made in the popup. */
+  let writingState = false;
+
   let selecting = false;
   let dragStart = null;
   let pendingDrag = null;
@@ -63,7 +67,15 @@
     if (saveTimer) return;
     saveTimer = setTimeout(() => {
       saveTimer = null;
-      chrome.storage.local.set({ [STORE_KEY]: state });
+      // Flag our own write so chrome.storage.onChanged does not treat it as an
+      // external edit and re-render the page.
+      writingState = true;
+      chrome.storage.local.set({ [STORE_KEY]: state }, () => {
+        // release on the next tick, after the onChanged event has fired
+        setTimeout(() => {
+          writingState = false;
+        }, 0);
+      });
     }, 250);
   }
 
@@ -1342,11 +1354,22 @@
    *  page from bfcache, or YouTube navigates back in-page - without a reload.
    *
    *  NOTE: accidentally removed once during a dead-code cleanup; restored. */
+  /** Built-in API key for the owner's personal build.
+   *
+   *  The owner asked for this to avoid re-entering it on every test.  It is
+   *  deliberately NOT part of the public extension behaviour: a key stored by
+   *  the user always wins, and keys/local.env is gitignored.
+   *
+   *  If this file is ever published with a key baked in, that key is public.
+   *  Rotate it and restrict it to *://*.youtube.com/* referrers in the Cloud
+   *  Console. */
+  const BUILTIN_API_KEY = "";
+
   async function mountHomeFeed() {
     const storedKey = await new Promise((r) =>
       chrome.storage.local.get({ ytt_api_key: "" }, (x) => r(x.ytt_api_key)),
     );
-    const apiKey = (storedKey || "").trim(); // no built-in key: users supply their own
+    const apiKey = (storedKey || "").trim() || BUILTIN_API_KEY; // stored key wins
     const seenIds = window.__yttSeen
       ? new Set(Object.keys(await window.__yttSeen.getSeenMap()))
       : new Set();
@@ -1728,12 +1751,27 @@
   }
 
   // storage changes from the popup (unmuting) should reflect without reload
+  // storage changes from the popup (unmuting) should reflect without reload.
+  //
+  // IMPORTANT: this must not full-rebuild on our own writes.  quickRemove()
+  // calls saveState(), which writes storage, which lands here - and calling
+  // renderAll() threw away and re-created every column, so removing one video
+  // rearranged the whole page.  Only react when the change came from somewhere
+  // else (the popup), and then only re-apply filtering, not re-render.
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes[STORE_KEY]) return;
+    if (writingState) return; // our own write; ignore
     state = Object.assign(state, changes[STORE_KEY].newValue || {});
-    if (location.pathname === "/" && allCards.length) {
-      visible = applyFilters(allCards);
-      renderAll();
+    // The popup only edits mute lists.  Re-render is acceptable there because
+    // the user is looking at the popup, but never from a removal.
+    if (location.pathname === "/" && allCards.length && grid) {
+      // remove any now-muted cards in place rather than rebuilding
+      grid.querySelectorAll(".ytt-card").forEach((el) => {
+        const id = el.dataset.id;
+        if (id && isHidden({ id, title: el.querySelector(".ytt-title")?.textContent || "" })) {
+          el.remove();
+        }
+      });
     }
   });
 
