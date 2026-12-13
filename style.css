@@ -395,6 +395,7 @@ html.ytt-active ytd-masthead {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.ytt-channelhandle { color: #6f8fb5; font-size: 11px; margin-top: 1px; }
 .ytt-channelsub { color: #777; font-size: 11px; margin-top: 2px; }
 .ytt-channeldesc {
   color: #666;

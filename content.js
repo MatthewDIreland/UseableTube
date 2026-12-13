@@ -290,6 +290,62 @@
     }
   }
 
+  /** Force the browser and OS to leave the search box alone.
+   *
+   *  YouTube's input already declares autocorrect="off" in its markup, but that
+   *  can be lost when it re-renders, and some IMEs ignore it.  Re-applying it is
+   *  cheap and stops text being rewritten while typed. */
+  function stopAutoCorrect() {
+    const inputs = document.querySelectorAll(
+      "ytd-searchbox input, #search input, input#search, ytd-masthead input",
+    );
+    inputs.forEach((el) => {
+      el.setAttribute("autocorrect", "off");
+      el.setAttribute("autocapitalize", "none");
+      el.setAttribute("autocomplete", "off");
+      el.setAttribute("spellcheck", "false");
+    });
+  }
+
+  /** Navigation handling for pages other than the home feed.
+   *
+   *  Home has its own richer watcher installed by boot().  Watch, search and
+   *  channel pages use this one, so that:
+   *    - searching from the end of a video opens OUR results, not YouTube's
+   *    - arriving back at "/" rebuilds our feed instead of showing YouTube's
+   *  Installed once per page. */
+  let navWatcherInstalled = false;
+
+  function installNavigationWatchers() {
+    if (navWatcherInstalled) return;
+    navWatcherInstalled = true;
+
+    const react = () => {
+      if (location.pathname === "/results") {
+        lastSearchQuery = ""; // force a render for the current query
+        renderSearchPage();
+      } else if (location.pathname === "/") {
+        remountIfHome();
+      } else {
+        hideSearchPanel();
+      }
+    };
+
+    document.addEventListener("yt-navigate-finish", react);
+    document.addEventListener("yt-page-data-updated", react);
+    window.addEventListener("pageshow", (ev) => {
+      if (ev.persisted) react();
+    });
+
+    let lastHref = location.pathname + location.search;
+    setInterval(() => {
+      const href = location.pathname + location.search;
+      if (href === lastHref) return;
+      lastHref = href;
+      react();
+    }, 400);
+  }
+
   /** The library: everything YouTube's sidebar used to hold, on our own page.
    *  Watch Later (ours), Subscriptions and Account, so those stay reachable
    *  without restoring YouTube's feed. */
@@ -1286,9 +1342,17 @@
 
       <h3 style="font-size:11px;letter-spacing:.07em;text-transform:uppercase;
                  color:#888;margin:0 0 6px">Removed</h3>
-      <p style="margin:0;color:#8a8a8a">No Shorts. No home-feed recommendations.
-         No subscription feed. No watch-page sidebar. No autoplay. Search ranks by
-         how well results match what you typed.</p>
+      <p style="margin:0 0 12px;color:#8a8a8a">No Shorts. No home-feed
+         recommendations. No subscription feed. No watch-page sidebar. No end-screen
+         suggestions and no autoplay. Search ranks by how well results match what
+         you typed.</p>
+
+      <h3 style="font-size:11px;letter-spacing:.07em;text-transform:uppercase;
+                 color:#888;margin:0 0 6px">Dislike counts</h3>
+      <p style="margin:0;color:#8a8a8a">Shown next to the dislike button on video
+         pages, from the Return YouTube Dislike API. For anything uploaded after
+         2021 these are <b>estimates</b> scaled from that project's users' votes —
+         YouTube no longer publishes real counts. Only the video ID is sent.</p>
     `;
     document.body.appendChild(box);
     box.querySelector("#ytt-helpclose").onclick = () => box.remove();
@@ -1612,10 +1676,25 @@
     if (location.pathname !== "/") {
       if (window.__yttSuggestions) window.__yttSuggestions.watch();
       scrubShorts();
-      new MutationObserver(() => scrubShorts()).observe(document.documentElement, {
-        childList: true,
-        subtree: true,
+      stopAutoCorrect();
+      // dislike counts on watch pages
+      if (window.__yttDislikes) window.__yttDislikes.start();
+
+      // Watch pages must still handle navigation: searching from the end of a
+      // video moves to /results in-page, and bfcache restores can land back on
+      // "/" - neither was handled here because this branch used to return
+      // immediately, which is why searching from a video opened YouTube's own
+      // results and Back showed YouTube's home page.
+      installNavigationWatchers();
+
+      const obs = new MutationObserver(() => {
+        scrubShorts();
+        stopAutoCorrect();
+        if (window.__yttSuggestions && location.pathname.startsWith("/watch")) {
+          window.__yttSuggestions.strip();
+        }
       });
+      obs.observe(document.documentElement, { childList: true, subtree: true });
       return;
     }
 

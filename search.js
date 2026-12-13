@@ -246,13 +246,40 @@
 
     const qWords = wordsOf(query);
 
-    /** 0..1: fraction of the query's words appearing in the text. */
+    /** 0..1: how well a piece of text matches the query.
+     *
+     *  Matching is deliberately loose: a query word counts as a hit if it
+     *  appears anywhere inside the text, and a query that contains the text (or
+     *  vice versa) counts as a strong match.  Typing part of a name should find
+     *  the full name, and typing a full name should beat a partial one. */
     function closeness(text) {
       if (!qWords.length) return 0;
       const t = String(text || "").toLowerCase();
+      if (!t) return 0;
+
       let hits = 0;
-      for (const w of qWords) if (t.includes(w)) hits++;
-      return hits / qWords.length;
+      for (const w of qWords) {
+        // substring in either direction: "keb" finds "kaeberlein",
+        // "monerotalk" finds "monero talk" once spaces are stripped
+        if (t.includes(w)) {
+          hits++;
+        } else if (w.length >= 3) {
+          // does the query word appear inside any word of the text?
+          const tWords = t.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+          if (tWords.some((tw) => tw.includes(w) || (tw.length >= 3 && w.includes(tw)))) {
+            hits += 0.8;
+          }
+        }
+      }
+      let score = hits / qWords.length;
+
+      // whole-string containment: the query is the name, or names the channel
+      const qFlat = qWords.join("");
+      const tFlat = t.replace(/\s+/g, "");
+      if (tFlat && (tFlat === qFlat || tFlat.includes(qFlat) || qFlat.includes(tFlat))) {
+        score = Math.max(score, 0.9);
+      }
+      return Math.min(1, score);
     }
 
     // Channels: closest name match first.
@@ -302,12 +329,28 @@
         <img loading="lazy" src="${ch.thumb}" alt="">
         <div class="ytt-channelmeta">
           <div class="ytt-channelname"></div>
+          <div class="ytt-channelhandle"></div>
           <div class="ytt-channelsub"></div>
           <div class="ytt-channeldesc"></div>
         </div>`;
-      el.querySelector(".ytt-channelname").textContent = ch.title;
+
+      // Display name, and the @handle underneath it.  The handle is often the
+      // more recognisable form ("@mkaeberlein" vs "Matt Kaeberlein"), and is
+      // what people actually type when searching for a channel.
+      el.querySelector(".ytt-channelname").textContent = ch.title || ch.channelId;
+      const handle = (ch.handle || "").replace(/^\//, "");
+      const handleEl = el.querySelector(".ytt-channelhandle");
+      if (handle && handle.toLowerCase() !== (ch.title || "").toLowerCase()) {
+        handleEl.textContent = handle;
+      } else {
+        handleEl.remove();
+      }
       el.querySelector(".ytt-channelsub").textContent = ch.metaText || "";
       el.querySelector(".ytt-channeldesc").textContent = (ch.desc || "").slice(0, 120);
+
+      // matching runs on the name AND the handle, so either shows up in the
+      // closeness score
+      el.dataset.match = `${ch.title || ""} ${handle}`.toLowerCase();
       return el;
     };
 
