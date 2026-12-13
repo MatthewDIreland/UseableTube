@@ -553,6 +553,41 @@
     const added = await window.__yttWatchLater.toggle(c);
     el.classList.toggle("ytt-in-wl", added);
     toastMsg(added ? "Added to Watch Later" : "Removed from Watch Later", 1800, el);
+
+    // keep the in-memory set honest so refills respect the change immediately
+    if (added) watchLaterIds.add(c.id);
+    else watchLaterIds.delete(c.id);
+
+    // Saving something for later means you have dealt with it now: the card
+    // leaves the feed and a different video takes its position.  The
+    // replacement comes from the same column's pool and must not itself be a
+    // Watch Later item, or you would just be shuffling saved videos around.
+    if (added) {
+      setTimeout(() => {
+        if (!el.isConnected) return;
+        removeCardForWatchLater(el.dataset.id);
+      }, 450); // let the toast be seen before the card moves
+    }
+  }
+
+  /** Remove a card because it was saved, filling the slot from the column pool. */
+  function removeCardForWatchLater(id) {
+    if (!id) return;
+    const el = grid.querySelector(`.ytt-card[data-id="${CSS.escape(id)}"]`);
+    if (!el) return;
+
+    const body = el.parentElement;
+    const index = [...body.children].indexOf(el);
+    const colId = body.parentElement?.dataset?.row || "";
+
+    el.remove();
+    // keep the in-memory list honest so a rebuild does not resurrect it
+    visible = visible.filter((x) => x.id !== id);
+    allCards = allCards.filter((x) => x.id !== id);
+
+    fillSlot({ body, index, colId, skipWatchLater: true });
+    rendered = grid.querySelectorAll(".ytt-card").length;
+    statusText();
   }
 
   /** Render daily-snapshot rows.  Each row is a horizontal strip of cards with a
@@ -649,6 +684,10 @@
   /** Per-column pool of every card the column was built from, including ones
    *  not currently on screen.  Used to refill a slot when a card is removed. */
   const columnPools = {};
+
+  /** Ids currently in Watch Later.  Kept in memory so refilling a saved card's
+   *  slot can skip other saved videos without a storage round-trip per card. */
+  const watchLaterIds = new Set();
 
   function renderRows(rows, wlPicks) {
     // wlPicks: map of columnId -> Watch Later card to promote into position 3
@@ -1156,7 +1195,16 @@
     const pool = columnPools[slot.colId] || [];
     const onPage = new Set([...grid.querySelectorAll(".ytt-card")].map((el) => el.dataset.id));
 
-    const next = pool.find((c) => !onPage.has(c.id) && !state.hiddenVideos[c.id]);
+    const usable = (c) => {
+      if (onPage.has(c.id)) return false;
+      if (state.hiddenVideos[c.id]) return false;
+      // When refilling after a save, do not put another Watch Later item in its
+      // place - that would just move saved videos around the page.
+      if (slot.skipWatchLater && watchLaterIds.has(c.id)) return false;
+      return true;
+    };
+
+    const next = pool.find(usable);
     if (!next) return; // nothing spare: the column is simply one shorter
 
     const clean = { ...next };
@@ -1485,6 +1533,10 @@
     if (window.__yttWatchLater) {
       try {
         wlPicks = await window.__yttWatchLater.dailyPicks(snap.rows.map((r) => r.id));
+        // populate the id set used when refilling a saved card's slot
+        const all = await window.__yttWatchLater.all();
+        watchLaterIds.clear();
+        for (const id of Object.keys(all)) watchLaterIds.add(id);
       } catch (_) {
         wlPicks = {};
       }
