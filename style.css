@@ -12,10 +12,13 @@ html.ytt-active #ytt-root {
   display: block;
 }
 
-html.ytt-active #contents.ytd-browse,
-html.ytt-active ytd-rich-grid-renderer,
-html.ytt-active #primary #contents {
-  /* hide YouTube's own home feed while ours is mounted */
+/* Hide YouTube's own home feed ONLY on the home page.  /results also gets
+ * .ytt-active, and hiding the rich grid there removed YouTube's results
+ * entirely - including the fallback list used when our search fails.  That is
+ * what broke search. */
+html.ytt-active:not(.ytt-search) #contents.ytd-browse,
+html.ytt-active:not(.ytt-search) ytd-rich-grid-renderer,
+html.ytt-active:not(.ytt-search) #primary #contents {
   display: none !important;
 }
 

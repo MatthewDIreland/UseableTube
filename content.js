@@ -246,10 +246,16 @@
       "ytd-two-column-search-results-renderer #primary",
       "ytd-section-list-renderer",
       "#primary.ytd-search",
+      // forceHomeVisible() hides these by inline style on the home page; a
+      // search page must get them back or the fallback list is invisible.
+      "ytd-rich-grid-renderer",
+      "#primary ytd-rich-grid-renderer",
+      "ytd-browse #contents",
     ];
     for (const s of sel) {
       document.querySelectorAll(s).forEach((el) => {
         el.style.removeProperty("display");
+        delete el.dataset.yttHomeHidden;
       });
     }
     // remove any note left by a previous failed search
@@ -260,18 +266,8 @@
    *  that finds nothing (or errors) shows YouTube's results rather than a blank
    *  page.  Better a list we did not curate than silence. */
   function showYouTubeSearchResults(panel, query) {
-    const sel = [
-      "ytd-search #contents",
-      "ytd-two-column-search-results-renderer #primary",
-      "ytd-section-list-renderer",
-      "#primary.ytd-search",
-    ];
-    for (const s of sel) {
-      document.querySelectorAll(s).forEach((el) => {
-        el.style.removeProperty("display");
-      });
-    }
-    document.querySelectorAll(".ytt-searchfallback").forEach((n) => n.remove());
+    // reuse the quiet restore so the selector list cannot drift out of sync
+    showYouTubeSearchResultsQuiet();
 
     const note = document.createElement("div");
     note.className = "ytt-searchfallback";
@@ -1384,6 +1380,9 @@
     if (location.pathname !== "/") return;
     if (!window.__yttSnap || !window.__yttRandom) return;
 
+    // Leaving search: drop the search-page marker so the home feed rules apply.
+    document.documentElement.classList.remove("ytt-search");
+
     // Arriving at the home page must put the search panel away first, otherwise
     // it stays fixed over the whole viewport and covers the feed underneath.
     hideSearchPanel();
@@ -1418,6 +1417,10 @@
 
   function forceHomeVisible() {
     if (forcingHome) return;
+    // Only the home page: on /results and /watch this would hide the search
+    // panel and fight YouTube's own layout.  Running it everywhere is what
+    // blanked search entirely.
+    if (location.pathname !== "/") return;
     forcingHome = true;
     try {
       document.documentElement.classList.add("ytt-active");
@@ -1456,6 +1459,7 @@
   function hideSearchPanel() {
     const panel = document.getElementById("ytt-searchpanel");
     if (panel) panel.style.setProperty("display", "none", "important");
+    document.documentElement.classList.remove("ytt-search");
     // Also restore YouTube's own results if we had hidden them.
     showYouTubeSearchResultsQuiet();
   }
@@ -1500,6 +1504,8 @@
     const panel = ensureSearchPanel();
     panel.style.setProperty("display", "block", "important");
     document.documentElement.classList.add("ytt-active");
+    // Marks this as a search page so the home-feed hiding rules do not apply.
+    document.documentElement.classList.add("ytt-search");
 
     // Show YouTube's results again while the new search loads, so a slow fetch
     // never leaves the previous query's cards on screen.
